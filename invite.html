@@ -21,6 +21,9 @@
     .panel{background:#0c0e19;border:1px solid #292a3d;border-radius:15px;padding:16px;text-align:left;margin-bottom:20px}
     .muted{font-size:.72rem;color:#85869f;text-transform:uppercase;letter-spacing:.12em;margin-bottom:7px}
     .track{font-weight:650;overflow-wrap:anywhere}
+    .progress-track{height:5px;background:#292a3d;border-radius:99px;overflow:hidden;margin-top:13px}
+    .progress-fill{height:100%;width:0;background:#8b78ff;border-radius:99px;transition:width .5s linear}
+    .progress-time{display:flex;justify-content:space-between;color:#85869f;font-size:.72rem;margin-top:6px}
     .members{color:#a5a6bd;font-size:.9rem;line-height:1.7;margin-top:10px}
     .download{background:#25223f;color:#c9beff}
     .notice{color:#85869f;font-size:.82rem;line-height:1.5;margin:16px 0 0}
@@ -42,6 +45,8 @@
     <section class="panel">
       <div class="muted">Now playing</div>
       <div class="track" id="track">Waiting for party information…</div>
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      <div class="progress-time"><span id="progress-current">0:00</span><span id="progress-duration">0:00</span></div>
       <div class="members" id="member-list"></div>
     </section>
     <a class="download" href="https://github.com/antyhacker75-cmyk/BitChord/releases">Get the AstroTune app</a>
@@ -89,6 +94,14 @@
       document.getElementById('messages-count').textContent = (party.messages ?? 0) + ' messages';
       document.getElementById('control-mode').textContent = party.hostOnly ? 'Host control' : 'Everyone can control';
       document.getElementById('track').textContent = party.nowPlaying || 'Nothing playing';
+      const duration = Number(party.duration) || 0;
+      const baseProgress = Number(party.progress) || 0;
+      const elapsed = party.isPlaying ? Math.max(0, Date.now() - (Number(party.updatedAtMs) || Date.now())) : 0;
+      const progress = duration > 0 ? Math.min(baseProgress + elapsed, duration) : 0;
+      const percent = duration > 0 ? (progress / duration) * 100 : 0;
+      document.getElementById('progress-fill').style.width = percent + '%';
+      document.getElementById('progress-current').textContent = formatTime(progress / 1000);
+      document.getElementById('progress-duration').textContent = formatTime(duration / 1000);
       document.getElementById('member-list').textContent = party.host ? 'Hosted by ' + party.host : '';
       statusEl.textContent = 'Party information updated just now.';
       statusEl.classList.remove('error');
