@@ -110,7 +110,7 @@
       track.append(art, trackName);
       const open = document.createElement('a');
       open.className = 'card';
-      open.href = '/invite/' + encodeURIComponent(safeText(p.code));
+      open.href = '/invite.html?code=' + encodeURIComponent(safeText(p.code));
       open.setAttribute('aria-label', 'Open party ' + safeText(p.code));
       open.append(top, meta, track);
       grid.append(open);
