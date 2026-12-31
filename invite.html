@@ -8,8 +8,18 @@
   <style>
     :root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
     *{box-sizing:border-box}
-    body{margin:0;min-height:100vh;display:grid;place-items:center;padding:22px;background:radial-gradient(ellipse at 50% 0%,#28205c 0%,#111329 45%,#090b16 85%);color:#f5f5ff}
-    main{width:min(470px,100%);background:#141522;border:1px solid #2b2c40;border-radius:24px;padding:28px;text-align:center;box-shadow:0 25px 80px #0006}
+    body{margin:0;min-height:100svh;display:flex;align-items:center;justify-content:center;padding:28px 16px;background:radial-gradient(ellipse at 50% 0%,#28205c 0%,#111329 45%,#090b16 85%);color:#f5f5ff}
+    main{width:min(500px,100%);margin:auto;background:linear-gradient(160deg,#191a2b,#121320 72%);border:1px solid #34334e;border-radius:28px;padding:clamp(22px,5vw,34px);text-align:center;box-shadow:0 28px 90px #0008}
+    .brand{margin-bottom:24px}
+    .music-art{width:clamp(150px,48vw,210px);aspect-ratio:1;margin:0 auto 20px;border-radius:22px;overflow:hidden;display:grid;place-items:center;background:linear-gradient(145deg,#28264a,#171827);border:1px solid #ffffff18;box-shadow:0 14px 36px #0007}
+    .music-art img{display:block;width:100%;height:100%;object-fit:cover}
+    .music-art svg{width:64px;height:64px;color:#9c8aff;opacity:.9}
+    .track-meta{min-height:46px;text-align:center}
+    .artist{color:#a5a6bd;font-size:.88rem;margin-top:5px;overflow-wrap:anywhere}
+    .progress-track{height:6px;background:#292a3d;border-radius:99px;overflow:hidden;margin-top:18px}
+    .progress-fill{height:100%;width:0;background:linear-gradient(90deg,#765cff,#b7aaff);border-radius:99px;transition:width .8s linear}
+    .progress-time{display:flex;justify-content:space-between;color:#85869f;font-size:.72rem;margin-top:7px;font-variant-numeric:tabular-nums}
+    @media(max-width:420px){main{padding:22px 18px;border-radius:22px}.code{letter-spacing:.07em}}
     .brand{display:inline-block;color:#a996ff;text-decoration:none;font-weight:800;margin-bottom:28px}
     .label{font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:#85869f;font-weight:700}
     h1{font-size:1.8rem;letter-spacing:-.04em;margin:10px 0 22px}
@@ -44,7 +54,13 @@
     </div>
     <section class="panel">
       <div class="muted">Now playing</div>
-      <div class="track" id="track">Waiting for party information…</div>
+      <div class="music-art" id="music-art" aria-label="Album artwork">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 18V5l12-2v13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="16" r="3" stroke="currentColor" stroke-width="1.8"/></svg>
+      </div>
+      <div class="track-meta">
+        <div class="track" id="track">Waiting for party information…</div>
+        <div class="artist" id="artist">AstroTune · Listen together</div>
+      </div>
       <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
       <div class="progress-time"><span id="progress-current">0:00</span><span id="progress-duration">0:00</span></div>
       <div class="members" id="member-list"></div>
@@ -75,6 +91,19 @@
     return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
   }
 
+  let currentParty = null;
+  function renderProgress() {
+    const p = currentParty;
+    const duration = Number(p?.duration) || 0;
+    const baseProgress = Number(p?.progress) || 0;
+    const elapsed = p?.isPlaying ? Math.max(0, Date.now() - (Number(p.updatedAtMs) || Date.now())) : 0;
+    const progress = duration > 0 ? Math.min(baseProgress + elapsed, duration) : 0;
+    const percent = duration > 0 ? (progress / duration) * 100 : 0;
+    document.getElementById('progress-fill').style.width = percent + '%';
+    document.getElementById('progress-current').textContent = formatTime(progress / 1000);
+    document.getElementById('progress-duration').textContent = formatTime(duration / 1000);
+  }
+
   async function refresh() {
     if (!code) {
       statusEl.textContent = 'This invitation link does not include a party code.';
@@ -93,15 +122,23 @@
       document.getElementById('members-count').textContent = (party.users ?? 0) + ' listening';
       document.getElementById('messages-count').textContent = (party.messages ?? 0) + ' messages';
       document.getElementById('control-mode').textContent = party.hostOnly ? 'Host control' : 'Everyone can control';
+      currentParty = party;
       document.getElementById('track').textContent = party.nowPlaying || 'Nothing playing';
-      const duration = Number(party.duration) || 0;
-      const baseProgress = Number(party.progress) || 0;
-      const elapsed = party.isPlaying ? Math.max(0, Date.now() - (Number(party.updatedAtMs) || Date.now())) : 0;
-      const progress = duration > 0 ? Math.min(baseProgress + elapsed, duration) : 0;
-      const percent = duration > 0 ? (progress / duration) * 100 : 0;
-      document.getElementById('progress-fill').style.width = percent + '%';
-      document.getElementById('progress-current').textContent = formatTime(progress / 1000);
-      document.getElementById('progress-duration').textContent = formatTime(duration / 1000);
+      document.getElementById('artist').textContent = party.artist || (party.nowPlaying ? ' ' : 'Choose a song in the app to start listening');
+      const art = document.getElementById('music-art');
+      if (party.artwork) {
+        art.innerHTML = '';
+        const img = document.createElement('img');
+        img.src = party.artwork;
+        img.alt = 'Album artwork';
+        img.onerror = () => {
+          art.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 18V5l12-2v13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="16" r="3" stroke="currentColor" stroke-width="1.8"/></svg>';
+        };
+        art.appendChild(img);
+      } else {
+        art.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 18V5l12-2v13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="16" r="3" stroke="currentColor" stroke-width="1.8"/></svg>';
+      }
+      renderProgress();
       document.getElementById('member-list').textContent = party.host ? 'Hosted by ' + party.host : '';
       statusEl.textContent = 'Party information updated just now.';
       statusEl.classList.remove('error');
@@ -112,6 +149,7 @@
 
   refresh();
   setInterval(refresh, 5000);
+  setInterval(renderProgress, 1000);
 </script>
 </body>
 </html>
