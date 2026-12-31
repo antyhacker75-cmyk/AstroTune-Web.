@@ -95,10 +95,12 @@ function updateCard(el, p) {
   
   if (p.artwork) el.querySelector(`#art-${p.code}`).src = p.artwork;
   
-  if (p.duration > 0) {
-    const percent = Math.min((p.progress / p.duration) * 100, 100);
-    el.querySelector(`#prog-${p.code}`).style.width = `${percent}%`;
-  }
+  const duration = Number(p.duration) || 0;
+  const baseProgress = Number(p.progress) || 0;
+  const elapsed = p.isPlaying ? Math.max(0, Date.now() - (Number(p.updatedAtMs) || Date.now())) : 0;
+  const progress = duration > 0 ? Math.min(baseProgress + elapsed, duration) : 0;
+  const percent = duration > 0 ? (progress / duration) * 100 : 0;
+  el.querySelector(`#prog-${p.code}`).style.width = `${percent}%`;
 }
 
 function render() {
