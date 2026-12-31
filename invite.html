@@ -34,7 +34,13 @@
     .progress-track{height:5px;background:#292a3d;border-radius:99px;overflow:hidden;margin-top:13px}
     .progress-fill{height:100%;width:0;background:#8b78ff;border-radius:99px;transition:width .5s linear}
     .progress-time{display:flex;justify-content:space-between;color:#85869f;font-size:.72rem;margin-top:6px}
-    .members{color:#a5a6bd;font-size:.75rem;line-height:1.5;margin-top:12px;text-align:center}
+    .members{color:#a5a6bd;font-size:.78rem;line-height:1.5;margin-top:16px;text-align:left}
+    .members-heading{font-size:.68rem;text-transform:uppercase;letter-spacing:.12em;color:#85869f;margin-bottom:9px}
+    .member-list{display:flex;flex-wrap:wrap;gap:8px}
+    .member-chip{display:flex;align-items:center;gap:7px;max-width:100%;padding:6px 10px 6px 6px;border:1px solid #ffffff14;border-radius:999px;background:#ffffff08;color:#deddf0;font-size:.78rem}
+    .member-avatar{width:25px;height:25px;flex:0 0 25px;border-radius:50%;object-fit:cover;background:#292a3d;display:grid;place-items:center;color:#b7aaff;font-size:.7rem;font-weight:800}
+    .member-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}
+    .host-tag{font-size:.6rem;color:#b7aaff;text-transform:uppercase;letter-spacing:.06em}
     .download{background:#25223f;color:#c9beff}
     .notice{color:#85869f;font-size:.82rem;line-height:1.5;margin:16px 0 0}
     .error{color:#ffb6b6}
@@ -63,7 +69,7 @@
       </div>
       <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
       <div class="progress-time"><span id="progress-current">0:00</span><span id="progress-duration">0:00</span></div>
-      <div class="members" id="member-list"></div>
+      <div class="members"><div class="members-heading" id="members-heading">People in this party</div><div class="member-list" id="member-list"><span>Loading members…</span></div></div>
     </section>
     <a class="download" href="https://github.com/antyhacker75-cmyk/BitChord/releases">Get the AstroTune app</a>
     <p class="notice" id="status">Party information will appear when the live backend is connected.</p>
@@ -140,7 +146,53 @@
         art.innerHTML = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 18V5l12-2v13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="16" r="3" stroke="currentColor" stroke-width="1.8"/></svg>';
       }
       renderProgress();
-      document.getElementById('member-list').textContent = party.host ? 'Hosted by ' + party.host : '';
+      const previewResponse = await fetch('https://astrotune-api.mlbbat.workers.dev/api/parties/' + encodeURIComponent(code) + '/preview', { headers: { Accept: 'application/json' } });
+      if (!previewResponse.ok) throw new Error('Party preview HTTP ' + previewResponse.status);
+      const preview = await previewResponse.json();
+      const people = Array.isArray(preview.users) ? preview.users : [];
+      document.getElementById('members-heading').textContent = 'People in this party · ' + people.length;
+      const memberList = document.getElementById('member-list');
+      memberList.replaceChildren();
+      if (!people.length) {
+        const empty = document.createElement('span');
+        empty.textContent = 'No listeners yet';
+        memberList.appendChild(empty);
+      } else {
+        people.forEach(person => {
+          const chip = document.createElement('div');
+          chip.className = 'member-chip';
+          const name = String(person.displayName || 'Listener');
+          if (person.avatarUrl) {
+            const avatar = document.createElement('img');
+            avatar.className = 'member-avatar';
+            avatar.src = person.avatarUrl;
+            avatar.alt = '';
+            avatar.onerror = () => {
+              const fallback = document.createElement('span');
+              fallback.className = 'member-avatar';
+              fallback.textContent = name.trim().charAt(0).toUpperCase() || '?';
+              avatar.replaceWith(fallback);
+            };
+            chip.appendChild(avatar);
+          } else {
+            const avatar = document.createElement('span');
+            avatar.className = 'member-avatar';
+            avatar.textContent = name.trim().charAt(0).toUpperCase() || '?';
+            chip.appendChild(avatar);
+          }
+          const label = document.createElement('span');
+          label.className = 'member-name';
+          label.textContent = name;
+          chip.appendChild(label);
+          if (person.isHost) {
+            const host = document.createElement('span');
+            host.className = 'host-tag';
+            host.textContent = 'Host';
+            chip.appendChild(host);
+          }
+          memberList.appendChild(chip);
+        });
+      }
       statusEl.textContent = 'Party information updated just now.';
       statusEl.classList.remove('error');
     } catch {
