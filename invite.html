@@ -125,9 +125,9 @@
         statusEl.textContent = 'Party not found or no longer active.';
         return;
       }
-      document.getElementById('members-count').textContent = (party.users ?? 0) + ' listening';
+      document.getElementById('members-count').textContent = (party.users ?? 0) + ' people';
       document.getElementById('messages-count').textContent = (party.messages ?? 0) + ' messages';
-      document.getElementById('control-mode').textContent = party.hostOnly ? 'Host control' : 'Everyone can control';
+      document.getElementById('control-mode').textContent = party.hostOnly ? 'Admin-only control' : 'Everyone can control';
       currentParty = party;
       document.getElementById('track').textContent = party.nowPlaying || 'Nothing playing';
       document.getElementById('artist').textContent = party.artist || (party.nowPlaying ? ' ' : 'Choose a song in the app to start listening');
@@ -150,7 +150,9 @@
       if (!previewResponse.ok) throw new Error('Party preview HTTP ' + previewResponse.status);
       const preview = await previewResponse.json();
       const people = Array.isArray(preview.users) ? preview.users : [];
-      document.getElementById('members-heading').textContent = 'People in this party · ' + people.length;
+      document.getElementById('members-count').textContent = people.length + '/' + (Number(preview.maxMembers) || 5) + ' people';
+      document.getElementById('control-mode').textContent = preview.hostOnlyControl ? 'Admin-only control' : 'Everyone can control';
+      document.getElementById('members-heading').textContent = 'People in this party';
       const memberList = document.getElementById('member-list');
       memberList.replaceChildren();
       if (!people.length) {
