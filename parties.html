@@ -84,6 +84,33 @@ body>div>header input{background:rgba(255,255,255,.72)!important}
 <script>
 let allParties = [];
 
+// Accept both the legacy flat party summary and the backend playback snapshot.
+// A member/host name is never a song: only a real track with a videoId is shown.
+function normalizeParty(raw) {
+  const playback = raw?.playback || {};
+  const track = playback.track || raw?.track || null;
+  const videoId = String(track?.videoId || raw?.videoId || '');
+  const title = track?.title || (videoId ? raw?.nowPlaying : '') || '';
+  const members = Array.isArray(raw?.members) ? raw.members : [];
+  const duration = Number(track?.durationMs ?? playback.durationMs ?? raw?.duration) || 0;
+  const progress = Number(playback.effectivePositionMs ?? playback.positionMs ?? raw?.progress) || 0;
+  return {
+    ...raw,
+    host: raw?.host || members.find(member => member?.isHost)?.displayName || raw?.hostName || 'Host',
+    users: Number(raw?.users ?? raw?.memberCount ?? members.length) || 0,
+    messages: Number(raw?.messages ?? raw?.messageCount) || 0,
+    hostOnly: Boolean(raw?.hostOnly ?? raw?.hostOnlyControl),
+    nowPlaying: title,
+    artist: track?.artist || (videoId ? raw?.artist : '') || '',
+    videoId,
+    artwork: track?.thumbnailUrl || raw?.artwork || '',
+    duration,
+    progress,
+    isPlaying: Boolean(playback.isPlaying ?? raw?.isPlaying),
+    updatedAtMs: Number(raw?.serverMs ?? playback.serverMs ?? raw?.updatedAtMs) || Date.now()
+  };
+}
+
 function createCard(p) {
   const a = document.createElement('a');
   a.href = `/invite.html?code=${encodeURIComponent(p.code)}`;
@@ -184,7 +211,8 @@ function render() {
 async function fetchParties() {
   try {
     const res = await fetch('https://astrotune-api.mlbbat.workers.dev/api/parties');
-    allParties = await res.json();
+    const payload = await res.json();
+    allParties = Array.isArray(payload) ? payload.map(normalizeParty) : [];
     render();
   } catch (e) { console.error(e); }
 }
