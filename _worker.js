@@ -268,7 +268,7 @@ export default {
         let lastError = "unavailable";
         for (const host of ["https://rss.marketingtools.apple.com", "https://rss.applemarketingtools.com"]) {
           try {
-            const response = await get(host + "/api/v2/" + country + "/music/" + feed + "/" + limit + "/" + type + ".json", "application/json", 1800);
+            const response = await get(host + "/api/v2/" + country + "/music/" + feed + "/" + limit + "/" + type + ".json", "application/json", 300);
             if (!response.ok) { lastError = String(response.status); continue; }
             const json = await response.json();
             return (json.feed?.results || []).map(mapApple);
@@ -278,7 +278,7 @@ export default {
       };
       const spotifyChart = async () => {
         try {
-          const response = await get("https://kworb.net/spotify/country/" + country + "_daily.html", "text/html", 1800);
+          const response = await get("https://kworb.net/spotify/country/" + country + "_daily.html", "text/html", 300);
           if (!response.ok) return [];
           const html = await response.text(), rows = [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)], output = [];
           for (const row of rows) {
@@ -332,7 +332,7 @@ export default {
       const youtubeChart = async () => {
         const chartUrl = "https://charts.youtube.com/charts/TopSongs/" + country + "/weekly";
         try {
-          const response = await get(chartUrl, "text/html", 3600);
+          const response = await get(chartUrl, "text/html", 300);
           if (!response.ok) return { items: [], available: false, url: chartUrl };
           const html = await response.text();
           const rows = [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)], items = [];
@@ -367,7 +367,7 @@ export default {
         try {
           const endpoint = "https://youtube.googleapis.com/youtube/v3/videos?part=snippet,statistics&chart=mostPopular&regionCode=" +
             country.toUpperCase() + "&videoCategoryId=10&maxResults=50&key=" + encodeURIComponent(env.YOUTUBE_API_KEY);
-          const response = await get(endpoint, "application/json", 1800);
+          const response = await get(endpoint, "application/json", 300);
           if (!response.ok) return [];
           const data = await response.json();
           return (data.items || []).map(video => {
@@ -392,7 +392,7 @@ export default {
           const endpoint = "https://youtube.googleapis.com/youtube/v3/search?part=snippet&type=video&videoCategoryId=10&order=date&maxResults=50&regionCode=" +
             country.toUpperCase() + "&publishedAfter=" + encodeURIComponent(publishedAfter) + "&q=" +
             encodeURIComponent("official music video") + "&key=" + encodeURIComponent(env.YOUTUBE_API_KEY);
-          const response = await get(endpoint, "application/json", 1800);
+          const response = await get(endpoint, "application/json", 300);
           if (!response.ok) return [];
           const data = await response.json();
           return (data.items || []).filter(video => video.id?.videoId).map(video => {
@@ -417,7 +417,7 @@ export default {
               "Accept-Language": "en-US,en;q=0.9",
               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
             },
-            cf: { cacheTtl: 900, cacheEverything: true }
+            cf: { cacheTtl: 300, cacheEverything: true }
           });
           if (!shell.ok) return [];
           const html = await shell.text();
@@ -436,7 +436,7 @@ export default {
               context: { client: { clientName: "WEB_REMIX", clientVersion, hl: "en", gl: country.toUpperCase() }, user: { lockedSafetyMode: false }, request: { useSsl: true } },
               browseId: "FEmusic_new_releases_albums"
             }),
-            cf: { cacheTtl: 900, cacheEverything: true }
+            cf: { cacheTtl: 300, cacheEverything: true }
           });
           if (!response.ok) return [];
           const data = await response.json();
@@ -469,7 +469,7 @@ export default {
         const date = value => value.toISOString().slice(0, 10);
         const query = "firstreleasedate:[" + date(from) + " TO " + date(to) + "] AND primarytype:album";
         try {
-          const response = await get("https://musicbrainz.org/ws/2/release-group/?fmt=json&limit=" + limit + "&query=" + encodeURIComponent(query), "application/json", 21600);
+          const response = await get("https://musicbrainz.org/ws/2/release-group/?fmt=json&limit=" + limit + "&query=" + encodeURIComponent(query), "application/json", 1800);
           if (!response.ok) return [];
           const data = await response.json();
           return (data["release-groups"] || []).map(item => ({
@@ -535,8 +535,8 @@ export default {
           appleFeed("new-releases", 50, "songs"),
           appleFeed("new-releases", 50, "albums"),
           spotifyChart(),
-          get("https://api.deezer.com/chart/0/tracks?limit=50", "application/json", 1800).then(async response => response.ok ? ((await response.json()).data || []).map(mapDeezer) : []),
-          get("https://api.deezer.com/editorial/0/releases?limit=50", "application/json", 1800).then(async response => response.ok ? ((await response.json()).data || []).map(mapDeezer) : []),
+          get("https://api.deezer.com/chart/0/tracks?limit=50", "application/json", 300).then(async response => response.ok ? ((await response.json()).data || []).map(mapDeezer) : []),
+          get("https://api.deezer.com/editorial/0/releases?limit=50", "application/json", 300).then(async response => response.ok ? ((await response.json()).data || []).map(mapDeezer) : []),
           youtubeChart(),
           youtubeApiChart()
         ]);
@@ -552,7 +552,7 @@ export default {
         // Independent catalogue fallbacks: charted albums are filtered by their actual release date.
         const [appleTopAlbums, deezerChartAlbums] = await Promise.all([
           appleFeed("most-played", 100, "albums").catch(() => []),
-          get("https://api.deezer.com/chart/0/albums?limit=50", "application/json", 1800)
+          get("https://api.deezer.com/chart/0/albums?limit=50", "application/json", 300)
             .then(async response => response.ok ? ((await response.json()).data || []).map(mapDeezer) : [])
             .catch(() => [])
         ]);
@@ -578,7 +578,7 @@ export default {
             // Resolve the exact Apple collection directly. Avoid parallel text searches,
             // which trigger iTunes Search API rate limits (HTTP 429).
             if (!appleId) return [];
-            const response = await get("https://itunes.apple.com/lookup?id=" + encodeURIComponent(appleId) + "&entity=song&country=" + country, "application/json", 21600);
+            const response = await get("https://itunes.apple.com/lookup?id=" + encodeURIComponent(appleId) + "&entity=song&country=" + country, "application/json", 1800);
             if (!response.ok) {
               releaseLookupDiagnostics.appleSearchHttpErrors.push(response.status);
               return [];
@@ -617,7 +617,7 @@ export default {
           const albumId = String(album.id || "").match(/\d+/)?.[0];
           if (!albumId) return null;
           try {
-            const response = await get("https://api.deezer.com/album/" + albumId, "application/json", 21600);
+            const response = await get("https://api.deezer.com/album/" + albumId, "application/json", 1800);
             if (!response.ok) return null;
             const detail = await response.json();
             if (!detail?.id || detail.error) return null;
@@ -639,7 +639,7 @@ export default {
           const albumId = String(album.id || "").match(/\d+/)?.[0];
           if (!albumId) { deezerTrackGroups.push([]); continue; }
           try {
-            const response = await get("https://api.deezer.com/album/" + albumId + "/tracks?limit=15", "application/json", 21600);
+            const response = await get("https://api.deezer.com/album/" + albumId + "/tracks?limit=15", "application/json", 1800);
             if (!response.ok) {
               releaseLookupDiagnostics.deezerTrackHttpErrors.push(response.status);
               deezerTrackGroups.push([]);
@@ -786,7 +786,7 @@ export default {
             bestNewSongs: bestNewSongs.length,
             newThisWeek: newThisWeek.length
           }
-        }, { headers: { "Cache-Control": "public, max-age=900", "Access-Control-Allow-Origin": "*" } });
+        }, { headers: { "Cache-Control": "no-store, no-cache, must-revalidate", "Access-Control-Allow-Origin": "*" } });
       } catch (error) {
         return Response.json({ error: "music_charts_unavailable", message: String(error?.message || "Public music sources unavailable") }, { status: 502, headers: { "Cache-Control": "no-store" } });
       }
