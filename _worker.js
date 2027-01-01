@@ -19,7 +19,7 @@ export default {
         });
         if (!shell.ok) return Response.json({ ok: false, stage: "music_shell", httpStatus: shell.status }, { status: 200, headers: cache });
         const html = await shell.text();
-        const clientVersion = html.match(/"INNERTUBE_CLIENT_VERSION"\s*:\s*"([^"]+)"/)?.[1] || "";
+        const clientVersion = html.match(/INNERTUBE_CLIENT_VERSION.{0,32}?([0-9]+\.[0-9]{8}\.[0-9]+\.[0-9]+)/)?.[1] || html.match(/"INNERTUBE_CLIENT_VERSION"\s*:\s*"([^"]+)"/)?.[1] || "1.20261213.16.00";
         if (!clientVersion) return Response.json({ ok: false, stage: "client_version", shellHttpStatus: shell.status, message: "The guest Music shell did not expose INNERTUBE_CLIENT_VERSION." }, { headers: cache });
         const browse = await fetch("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", {
           method: "POST",
@@ -85,7 +85,7 @@ export default {
         });
         if (!shell.ok) return Response.json({ ok: false, stage: "music_shell", httpStatus: shell.status }, { headers });
         const html = await shell.text();
-        const clientVersion = html.match(/"INNERTUBE_CLIENT_VERSION"\s*:\s*"([^"]+)"/)?.[1] || "";
+        const clientVersion = html.match(/INNERTUBE_CLIENT_VERSION.{0,32}?([0-9]+\.[0-9]{8}\.[0-9]+\.[0-9]+)/)?.[1] || html.match(/"INNERTUBE_CLIENT_VERSION"\s*:\s*"([^"]+)"/)?.[1] || "1.20261213.16.00";
         if (!clientVersion) return Response.json({ ok: false, stage: "client_version", shellHttpStatus: shell.status }, { headers });
         const browse = async browseId => {
           const response = await fetch("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", {
@@ -421,7 +421,7 @@ export default {
           });
           if (!shell.ok) return [];
           const html = await shell.text();
-          const clientVersion = html.match(/"INNERTUBE_CLIENT_VERSION"\s*:\s*"([^"]+)"/)?.[1] || "";
+          const clientVersion = html.match(/INNERTUBE_CLIENT_VERSION.{0,32}?([0-9]+\.[0-9]{8}\.[0-9]+\.[0-9]+)/)?.[1] || html.match(/"INNERTUBE_CLIENT_VERSION"\s*:\s*"([^"]+)"/)?.[1] || "1.20261213.16.00";
           if (!clientVersion) return [];
           const response = await fetch("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", {
             method: "POST",
