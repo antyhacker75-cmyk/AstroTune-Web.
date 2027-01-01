@@ -69,6 +69,85 @@ export default {
       }
     }
 
+    // Read-only release discovery probe using the same Explore browse IDs as AstroTune.
+    if (url.pathname === "/_site/music/innertube-release-probe") {
+      if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
+      const headers = { "Cache-Control": "public, max-age=900", "Access-Control-Allow-Origin": "*" };
+      try {
+        const shell = await fetch("https://music.youtube.com/", {
+          headers: {
+            Accept: "text/html",
+            "Accept-Language": "en-US,en;q=0.9",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+          },
+          cf: { cacheTtl: 900, cacheEverything: true }
+        });
+        if (!shell.ok) return Response.json({ ok: false, stage: "music_shell", httpStatus: shell.status }, { headers });
+        const html = await shell.text();
+        const clientVersion = html.match(/"INNERTUBE_CLIENT_VERSION"\s*:\s*"([^"]+)"/)?.[1] || "";
+        if (!clientVersion) return Response.json({ ok: false, stage: "client_version", shellHttpStatus: shell.status }, { headers });
+        const browse = async browseId => {
+          const response = await fetch("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", {
+            method: "POST",
+            headers: {
+              Accept: "application/json", "Content-Type": "application/json",
+              Origin: "https://music.youtube.com", Referer: "https://music.youtube.com/",
+              "X-Origin": "https://music.youtube.com", "X-YouTube-Client-Name": "67",
+              "X-YouTube-Client-Version": clientVersion,
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            },
+            body: JSON.stringify({
+              context: { client: { clientName: "WEB_REMIX", clientVersion, hl: "en", gl: "PH" }, user: { lockedSafetyMode: false }, request: { useSsl: true } },
+              browseId
+            }),
+            cf: { cacheTtl: 900, cacheEverything: true }
+          });
+          const data = await response.json().catch(() => null);
+          return { status: response.status, data };
+        };
+        const [explore, albums] = await Promise.all([
+          browse("FEmusic_explore"),
+          browse("FEmusic_new_releases_albums")
+        ]);
+        const sectionsOf = data => data?.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+        const runsText = value => (value?.runs || []).map(run => run.text || "").join("").trim();
+        const exploreSections = sectionsOf(explore.data).map(section => {
+          const shelf = section.musicCarouselShelfRenderer;
+          const grid = section.gridRenderer;
+          if (!shelf && !grid) return null;
+          const title = runsText(shelf?.header?.musicCarouselShelfBasicHeaderRenderer?.title || grid?.header?.gridHeaderRenderer?.title) || "Untitled";
+          const items = shelf?.contents || grid?.items || [];
+          const more = shelf?.header?.musicCarouselShelfBasicHeaderRenderer?.moreContentButton?.buttonRenderer?.navigationEndpoint?.browseEndpoint;
+          return { title, itemCount: items.length, moreBrowseId: more?.browseId || "", moreHasParams: !!more?.params };
+        }).filter(Boolean);
+        const albumSections = sectionsOf(albums.data).map(section => {
+          const grid = section.gridRenderer;
+          const shelf = section.musicCarouselShelfRenderer;
+          if (!grid && !shelf) return null;
+          const rows = grid?.items || shelf?.contents || [];
+          const items = rows.map(row => {
+            const item = row.musicTwoRowItemRenderer || {};
+            const nav = item.navigationEndpoint?.browseEndpoint || item.title?.runs?.[0]?.navigationEndpoint?.browseEndpoint || {};
+            return {
+              title: runsText(item.title) || "",
+              subtitle: runsText(item.subtitle) || runsText(item.subtitle?.runs?.[0]) || "",
+              browseId: nav.browseId || "",
+              thumbnail: item.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails?.slice(-1)[0]?.url || ""
+            };
+          }).filter(item => item.title);
+          return { itemCount: rows.length, parsedCount: items.length, items: items.slice(0, 20) };
+        }).filter(Boolean);
+        return Response.json({
+          ok: explore.status === 200 && albums.status === 200,
+          stage: "complete", shellHttpStatus: shell.status, clientVersion,
+          explore: { httpStatus: explore.status, sectionCount: exploreSections.length, sections: exploreSections },
+          newReleaseAlbums: { browseId: "FEmusic_new_releases_albums", httpStatus: albums.status, sectionCount: albumSections.length, sections: albumSections }
+        }, { headers });
+      } catch (error) {
+        return Response.json({ ok: false, stage: "exception", message: String(error?.message || error) }, { headers: { "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });
+      }
+    }
+
     if (url.pathname === "/_site/music/charts") {
       if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
 
