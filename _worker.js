@@ -2,6 +2,73 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    // Read-only guest-mode YouTube Music probe. This is intentionally separate
+    // from /charts so the release pipeline is not changed until the source works.
+    if (url.pathname === "/_site/music/innertube-probe") {
+      if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
+      const cache = { "Cache-Control": "public, max-age=900", "Access-Control-Allow-Origin": "*" };
+      try {
+        const shell = await fetch("https://music.youtube.com/", {
+          headers: {
+            Accept: "text/html",
+            "Accept-Language": "en-US,en;q=0.9",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+          },
+          cf: { cacheTtl: 900, cacheEverything: true }
+        });
+        if (!shell.ok) return Response.json({ ok: false, stage: "music_shell", httpStatus: shell.status }, { status: 200, headers: cache });
+        const html = await shell.text();
+        const clientVersion = html.match(/"INNERTUBE_CLIENT_VERSION"\\s*:\\s*"([^"]+)"/)?.[1] || "";
+        if (!clientVersion) return Response.json({ ok: false, stage: "client_version", shellHttpStatus: shell.status, message: "The guest Music shell did not expose INNERTUBE_CLIENT_VERSION." }, { headers: cache });
+        const browse = await fetch("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+            Origin: "https://music.youtube.com",
+            Referer: "https://music.youtube.com/",
+            "X-Origin": "https://music.youtube.com",
+            "X-YouTube-Client-Name": "67",
+            "X-YouTube-Client-Version": clientVersion,
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+          },
+          body: JSON.stringify({
+            context: { client: { clientName: "WEB_REMIX", clientVersion, hl: "en", gl: "PH" }, user: { lockedSafetyMode: false }, request: { useSsl: true } },
+            browseId: "FEmusic_home"
+          }),
+          cf: { cacheTtl: 900, cacheEverything: true }
+        });
+        const payload = await browse.json().catch(() => null);
+        if (!browse.ok || !payload || typeof payload !== "object") {
+          return Response.json({ ok: false, stage: "browse", shellHttpStatus: shell.status, browseHttpStatus: browse.status, clientVersion, responseKeys: payload && typeof payload === "object" ? Object.keys(payload).slice(0, 20) : [] }, { headers: cache });
+        }
+        const sections = payload.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+        const shelves = sections.map(section => {
+          const carousel = section.musicCarouselShelfRenderer;
+          const plain = section.musicShelfRenderer;
+          if (!carousel && !plain) return null;
+          const header = carousel?.header?.musicCarouselShelfBasicHeaderRenderer;
+          const titleRuns = value => (value?.runs || []).map(run => run.text || "").join("").trim();
+          const title = titleRuns(header?.title || plain?.title) || "Untitled shelf";
+          const items = carousel?.contents || plain?.contents || [];
+          const types = {};
+          for (const row of items) {
+            const type = row.musicTwoRowItemRenderer ? "twoRow" : row.musicResponsiveListItemRenderer ? "responsive" : Object.keys(row).find(key => key.endsWith("Renderer")) || "other";
+            types[type] = (types[type] || 0) + 1;
+          }
+          return { title, itemCount: items.length, itemTypes: types };
+        }).filter(Boolean);
+        const chips = payload.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.header?.chipCloudRenderer?.chips || [];
+        const chipLabels = chips.map(chip => (chip.chipCloudChipRenderer?.text?.runs || []).map(run => run.text || "").join("").trim()).filter(Boolean);
+        return Response.json({
+          ok: true, stage: "complete", shellHttpStatus: shell.status, browseHttpStatus: browse.status,
+          clientVersion, browseId: "FEmusic_home", shelfCount: shelves.length, shelves, chips: chipLabels
+        }, { headers: cache });
+      } catch (error) {
+        return Response.json({ ok: false, stage: "exception", message: String(error?.message || error) }, { headers: { "Cache-Control": "no-store", "Access-Control-Allow-Origin": "*" } });
+      }
+    }
+
     if (url.pathname === "/_site/music/charts") {
       if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
 
