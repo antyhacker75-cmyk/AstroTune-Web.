@@ -5,193 +5,230 @@ export default {
     if (url.pathname === "/_site/music/charts") {
       if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
 
-      const cleanText = value => String(value || "")
-        .replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
-        .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-        .replace(/\s+/g, " ").trim();
-      const normalize = value => cleanText(value).toLowerCase()
-        .replace(/\(feat\.?[^)]*\)|\[feat\.?[^\]]*\]/g, "")
-        .replace(/[^a-z0-9]+/g, " ").trim();
-      const cachedFetch = async (url, accept = "application/json", ttl = 21600) => fetch(url, {
+      const country = String(request.cf?.country || "PH").toLowerCase().replace(/[^a-z]/g, "").slice(0, 2) || "ph";
+      const clean = value => String(value || "").replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
+      const norm = value => clean(value).toLowerCase().replace(/\(feat\.?[^)]*\)|\[feat\.?[^\]]*\]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+      const get = async (url, accept = "application/json", ttl = 1800) => fetch(url, {
         headers: { Accept: accept, "User-Agent": "AstroTune-Web/1.0 (music discovery)" },
         cf: { cacheTtl: ttl, cacheEverything: true }
       });
-
-      const coverArtArchive = async (type, id) => {
-        if (!id) return "";
-        try {
-          const response = await cachedFetch("https://coverartarchive.org/" + type + "/" + encodeURIComponent(id) + "/front-500", "image/avif,image/webp,image/*,*/*", 86400);
-          if (response.ok && response.headers.get("content-type")?.startsWith("image/")) return response.url;
-        } catch {}
-        return "";
+      const mapApple = item => ({
+        id: String(item.id || item.url || item.name),
+        title: item.name || item.title || "Untitled",
+        artist: item.artistName || "Unknown artist",
+        image: item.artworkUrl100 ? item.artworkUrl100.replace(/\d+x\d+bb\.jpg/i, "600x600bb.jpg") : "",
+        url: item.url || "",
+        releaseDate: item.releaseDate || "",
+        source: "Apple Music"
+      });
+      const mapDeezer = item => ({
+        id: String(item.id || item.link || item.title),
+        title: item.title || "Untitled",
+        artist: item.artist?.name || "Unknown artist",
+        image: item.album?.cover_xl || item.album?.cover_big || item.cover_xl || item.cover_big || "",
+        url: item.link || "",
+        releaseDate: item.release_date || "",
+        source: "Deezer"
+      });
+      const merge = (...groups) => {
+        const seen = new Set(), output = [];
+        for (const item of groups.flat()) {
+          const key = norm(item.title) + "|" + norm(item.artist);
+          if (!norm(item.title) || !norm(item.artist) || seen.has(key)) continue;
+          seen.add(key); output.push(item);
+        }
+        return output;
       };
-
-      const resolveArtwork = async (item, kind) => {
+      const appleFeed = async (feed, limit, type) => {
+        let lastError = "unavailable";
+        for (const host of ["https://rss.marketingtools.apple.com", "https://rss.applemarketingtools.com"]) {
+          try {
+            const response = await get(host + "/api/v2/" + country + "/music/" + feed + "/" + limit + "/" + type + ".json", "application/json", 1800);
+            if (!response.ok) { lastError = String(response.status); continue; }
+            const json = await response.json();
+            return (json.feed?.results || []).map(mapApple);
+          } catch (error) { lastError = String(error?.message || error); }
+        }
+        throw new Error("Apple " + feed + " feed unavailable: " + lastError);
+      };
+      const spotifyChart = async () => {
+        try {
+          const response = await get("https://kworb.net/spotify/country/" + country + "_daily.html", "text/html", 1800);
+          if (!response.ok) return [];
+          const html = await response.text(), rows = [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)], output = [];
+          for (const row of rows) {
+            const cells = [...row[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(match => match[1]);
+            if (cells.length < 3) continue;
+            const links = [...row[1].matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
+            const texts = links.map(link => clean(link[2])).filter(Boolean);
+            if (texts.length < 2) continue;
+            const trackLink = links.find(link => /\/track\//i.test(link[1]));
+            const trackId = trackLink?.[1].match(/\/track\/([A-Za-z0-9]+)/i)?.[1] || "";
+            const artist = texts[0], title = texts[1];
+            if (!artist || !title || /^artist$/i.test(artist)) continue;
+            output.push({
+              id: trackId || artist + "-" + title,
+              title, artist, image: "",
+              url: trackId ? "https://open.spotify.com/track/" + trackId : "https://kworb.net/spotify/country/" + country + "_daily.html",
+              source: "Spotify chart"
+            });
+            if (output.length >= 50) break;
+          }
+          return output;
+        } catch { return []; }
+      };
+      const youtubeChart = async () => {
+        const chartUrl = "https://charts.youtube.com/charts/TopSongs/" + country + "/weekly";
+        try {
+          const response = await get(chartUrl, "text/html", 3600);
+          if (!response.ok) return { items: [], available: false, url: chartUrl };
+          const html = await response.text();
+          const rows = [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)], items = [];
+          for (const row of rows) {
+            const links = [...row[1].matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
+            const texts = links.map(link => clean(link[2])).filter(Boolean);
+            if (texts.length < 2) continue;
+            const title = texts[0], artist = texts[1];
+            if (title.length > 120 || artist.length > 120) continue;
+            const video = links.find(link => /youtube\.com\/watch|youtu\.be/i.test(link[1]));
+            items.push({
+              id: video?.[1] || title + "-" + artist, title, artist, image: "",
+              url: video ? (video[1].startsWith("http") ? video[1] : "https://www.youtube.com" + video[1]) : chartUrl,
+              source: "YouTube Music Charts"
+            });
+            if (items.length >= 50) break;
+          }
+          return { items, available: true, url: chartUrl };
+        } catch { return { items: [], available: false, url: chartUrl }; }
+      };
+      const recentAlbums = async (from, to, limit = 100) => {
+        const date = value => value.toISOString().slice(0, 10);
+        const query = "firstreleasedate:[" + date(from) + " TO " + date(to) + "] AND primarytype:album";
+        try {
+          const response = await get("https://musicbrainz.org/ws/2/release-group/?fmt=json&limit=" + limit + "&query=" + encodeURIComponent(query), "application/json", 21600);
+          if (!response.ok) return [];
+          const data = await response.json();
+          return (data["release-groups"] || []).map(item => ({
+            id: item.id, title: item.title || "Untitled album",
+            artist: (item["artist-credit"] || []).map(part => part.name || part.artist?.name || "").filter(Boolean).join("") || "Unknown artist",
+            image: "", url: "https://musicbrainz.org/release-group/" + item.id,
+            releaseDate: item["first-release-date"] || "", source: "MusicBrainz"
+          })).sort((x, y) => y.releaseDate.localeCompare(x.releaseDate));
+        } catch { return []; }
+      };
+      const artwork = async (item, kind) => {
         if (item.image) return item;
-        const wantedTitle = normalize(item.title);
-        const wantedArtist = normalize(item.artist);
-        const term = [item.artist, item.title].filter(Boolean).join(" ");
-        if (!wantedTitle || !wantedArtist) return item;
-
-        // iTunes Search is public and keyless. Try PH, US and GB catalogues.
-        for (const country of ["ph", "us", "gb"]) {
+        const title = norm(item.title), artist = norm(item.artist), term = item.artist + " " + item.title;
+        if (!title || !artist) return item;
+        for (const storefront of ["ph", "us", "gb"]) {
           try {
             const entity = kind === "album" ? "album" : "song";
-            const endpoint = "https://itunes.apple.com/search?country=" + country + "&entity=" + entity + "&limit=15&term=" + encodeURIComponent(term);
-            const response = await cachedFetch(endpoint, "application/json", 86400);
+            const response = await get("https://itunes.apple.com/search?country=" + storefront + "&entity=" + entity + "&limit=15&term=" + encodeURIComponent(term), "application/json", 86400);
             if (!response.ok) continue;
-            const data = await response.json();
-            const results = data.results || [];
-            const titleOf = result => normalize(kind === "album" ? result.collectionName : result.trackName);
-            const artistOf = result => normalize(result.artistName);
-            const exact = results.find(result => titleOf(result) === wantedTitle && artistOf(result) === wantedArtist);
-            const titleMatch = results.find(result => titleOf(result) === wantedTitle);
-            const close = results.find(result => titleOf(result).includes(wantedTitle) || wantedTitle.includes(titleOf(result)));
-            const match = exact || titleMatch || close;
-            const art = match?.artworkUrl100 || match?.artworkUrl60 || "";
-            if (art) {
-              item.image = art.replace(/\d+x\d+bb\.(jpg|png)/i, "600x600bb.$1");
-              item.artworkProvider = "iTunes";
-              return item;
-            }
+            const results = (await response.json()).results || [];
+            const getTitle = value => norm(kind === "album" ? value.collectionName : value.trackName);
+            const getArtist = value => norm(value.artistName);
+            const match = results.find(value => getTitle(value) === title && getArtist(value) === artist) ||
+              results.find(value => getTitle(value) === title);
+            const image = match?.artworkUrl100 || match?.artworkUrl60;
+            if (image) { item.image = image.replace(/\d+x\d+bb\.(jpg|png)/i, "600x600bb.$1"); item.artworkProvider = "iTunes"; return item; }
           } catch {}
         }
-
-        // Deezer's public search is an independent fallback catalogue.
         try {
-          const endpoint = "https://api.deezer.com/search/" + (kind === "album" ? "album" : "track") +
-            "?q=" + encodeURIComponent(term) + "&limit=15";
-          const response = await cachedFetch(endpoint, "application/json", 86400);
+          const kindPath = kind === "album" ? "album" : "track";
+          const response = await get("https://api.deezer.com/search/" + kindPath + "?q=" + encodeURIComponent(term) + "&limit=15", "application/json", 86400);
           if (response.ok) {
-            const data = await response.json();
-            const results = data.data || [];
-            const titleOf = result => normalize(result.title);
-            const artistOf = result => normalize(result.artist?.name);
-            const exact = results.find(result => titleOf(result) === wantedTitle && (!artistOf(result) || artistOf(result) === wantedArtist));
-            const match = exact || results.find(result => titleOf(result) === wantedTitle) ||
-              results.find(result => titleOf(result).includes(wantedTitle) || wantedTitle.includes(titleOf(result)));
-            const art = kind === "album"
-              ? (match?.cover_xl || match?.cover_big || match?.cover_medium || "")
-              : (match?.album?.cover_xl || match?.album?.cover_big || match?.album?.cover_medium || "");
-            if (art) {
-              item.image = art;
-              item.artworkProvider = "Deezer";
-              return item;
-            }
-          }
-        } catch {}
-
-        // MusicBrainz + Cover Art Archive for album releases and song recordings.
-        try {
-          if (kind === "album" && /^[0-9a-f-]{36}$/i.test(String(item.id || ""))) {
-            item.image = await coverArtArchive("release-group", item.id);
-            if (item.image) item.artworkProvider = "Cover Art Archive";
-          } else {
-            const query = 'recording:"' + item.title.replace(/["\\]/g, " ") + '" AND artist:"' + item.artist.replace(/["\\]/g, " ") + '"';
-            const endpoint = "https://musicbrainz.org/ws/2/recording/?fmt=json&limit=5&query=" + encodeURIComponent(query);
-            const response = await cachedFetch(endpoint, "application/json", 86400);
-            if (response.ok) {
-              const data = await response.json();
-              const recordings = data.recordings || [];
-              const recording = recordings.find(entry => normalize(entry.title) === wantedTitle) || recordings[0];
-              const releases = recording?.releases || [];
-              for (const release of releases.slice(0, 3)) {
-                item.image = await coverArtArchive("release", release.id);
-                if (item.image) {
-                  item.artworkProvider = "Cover Art Archive";
-                  break;
-                }
-              }
-            }
+            const results = (await response.json()).data || [];
+            const match = results.find(value => norm(value.title) === title && (!value.artist?.name || norm(value.artist.name) === artist)) ||
+              results.find(value => norm(value.title) === title);
+            const image = kind === "album" ? (match?.cover_xl || match?.cover_big) : (match?.album?.cover_xl || match?.album?.cover_big);
+            if (image) { item.image = image; item.artworkProvider = "Deezer"; return item; }
           }
         } catch {}
         return item;
       };
 
       try {
-        const chartResponse = await cachedFetch("https://kworb.net/spotify/country/ph_daily.html", "text/html", 1800);
-        if (!chartResponse.ok) throw new Error("Philippines chart source returned " + chartResponse.status);
-        const html = await chartResponse.text();
-        const rows = [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)];
-        const tracks = [];
-        for (const row of rows) {
-          const cells = [...row[1].matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map(match => match[1]);
-          if (cells.length < 4) continue;
-          const links = [...cells[2].matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)];
-          if (links.length < 2) continue;
-          const artist = cleanText(links[0][2]);
-          const title = cleanText(links[1][2]);
-          const days = Number.parseInt(cleanText(cells[3]), 10) || 0;
-          if (!artist || !title || /^artist$/i.test(artist)) continue;
-          const trackPath = links.find(link => /\/track\//i.test(link[1]))?.[1] || "";
-          const trackId = trackPath.match(/\/track\/([A-Za-z0-9]+)/i)?.[1] || "";
-          tracks.push({
-            id: trackId || (artist + "-" + title).toLowerCase().replace(/[^a-z0-9]+/g, "-"),
-            title, artist, days,
-            url: trackId ? "https://open.spotify.com/track/" + trackId : (trackPath.startsWith("http") ? trackPath : "https://kworb.net" + trackPath),
-            image: ""
-          });
-          if (tracks.length >= 100) break;
-        }
-        if (!tracks.length) throw new Error("Could not read tracks from the public Philippines chart page");
-
-        const dateOnly = date => date.toISOString().slice(0, 10);
-        const today = new Date();
-        const weekAgo = new Date(today.getTime() - 7 * 86400000);
-        const monthAgo = new Date(today.getTime() - 30 * 86400000);
-        const mbSearch = async (from, to) => {
-          const query = "firstreleasedate:[" + dateOnly(from) + " TO " + dateOnly(to) + "] AND primarytype:album";
-          const endpoint = "https://musicbrainz.org/ws/2/release-group/?fmt=json&limit=100&query=" + encodeURIComponent(query);
-          const response = await cachedFetch(endpoint, "application/json", 21600);
-          if (!response.ok) throw new Error("MusicBrainz releases returned " + response.status);
-          const data = await response.json();
-          return (data["release-groups"] || []).map(item => {
-            const credit = item["artist-credit"] || [];
-            const artist = credit.map(part => part.name || part.artist?.name || "").filter(Boolean).join("");
-            return {
-              id: item.id, title: item.title || "Untitled release",
-              artist: artist || "Unknown artist", image: "",
-              url: "https://musicbrainz.org/release-group/" + item.id,
-              releaseDate: item["first-release-date"] || ""
-            };
-          }).sort((a, b) => b.releaseDate.localeCompare(a.releaseDate));
-        };
-
-        const recentCatalog = await mbSearch(monthAgo, today).catch(() => []);
-        const thisWeekCatalog = recentCatalog.filter(item => item.releaseDate >= dateOnly(weekAgo));
-        const olderRecentCatalog = recentCatalog.filter(item => item.releaseDate < dateOnly(weekAgo));
-        // Use low chart-tenure entries across the full 100-track chart, not only the top 30.
-        const bestNewSongs = tracks.filter(track => track.days > 0 && track.days <= 45)
-          .sort((a, b) => a.days - b.days).slice(0, 10);
-
-        const [chartedWithArt, newSongsWithArt, weeklyWithArt, recentWithArt] = await Promise.all([
-          Promise.all(tracks.slice(0, 10).map(item => resolveArtwork(item, "track"))),
-          Promise.all(bestNewSongs.map(item => resolveArtwork(item, "track"))),
-          Promise.all(thisWeekCatalog.slice(0, 10).map(item => resolveArtwork(item, "album"))),
-          Promise.all(olderRecentCatalog.slice(0, 10).map(item => resolveArtwork(item, "album")))
+        const results = await Promise.allSettled([
+          appleFeed("most-played", 50, "songs"),
+          appleFeed("new-releases", 50, "songs"),
+          appleFeed("new-releases", 50, "albums"),
+          spotifyChart(),
+          get("https://api.deezer.com/chart/0/tracks?limit=50", "application/json", 1800).then(async response => response.ok ? ((await response.json()).data || []).map(mapDeezer) : []),
+          get("https://api.deezer.com/editorial/0/releases?limit=50", "application/json", 1800).then(async response => response.ok ? ((await response.json()).data || []).map(mapDeezer) : []),
+          youtubeChart()
         ]);
-
+        const value = (index, fallback = []) => results[index].status === "fulfilled" ? results[index].value : fallback;
+        const appleMost = value(0), appleNewSongs = value(1), appleAlbums = value(2);
+        const spotify = value(3), deezerTracks = value(4), deezerAlbums = value(5);
+        const youtube = value(6, { items: [], available: false, url: "https://charts.youtube.com/charts/TopSongs/" + country + "/weekly" });
+        const today = new Date(), weekAgo = new Date(today.getTime() - 7 * 86400000), monthAgo = new Date(today.getTime() - 30 * 86400000);
+        const mbWeek = await recentAlbums(weekAgo, today), mbMonth = await recentAlbums(monthAgo, today);
+        const mostPlayed = merge(appleMost, youtube.items, spotify, deezerTracks).slice(0, 20);
+        const bestNewSongs = merge(appleNewSongs, spotify.slice(0, 25), youtube.items.slice(0, 25)).slice(0, 20);
+        const newThisWeek = merge(appleAlbums.slice(0, 20), deezerAlbums, mbWeek).slice(0, 20);
+        const recentReleases = merge(appleAlbums.slice(20), mbMonth, deezerAlbums).slice(0, 20);
+        const [mostArt, newArt, weekArt, recentArt] = await Promise.all([
+          Promise.all(mostPlayed.map(item => artwork(item, "track"))),
+          Promise.all(bestNewSongs.map(item => artwork(item, "track"))),
+          Promise.all(newThisWeek.map(item => artwork(item, "album"))),
+          Promise.all(recentReleases.map(item => artwork(item, "album")))
+        ]);
         return Response.json({
-          country: "Philippines",
-          mostPlayed: chartedWithArt,
-          bestNewSongs: newSongsWithArt,
-          newThisWeek: weeklyWithArt,
-          recentReleases: recentWithArt,
-          source: "Spotify Philippines chart + MusicBrainz + iTunes + Deezer + Cover Art Archive",
-          artworkProviders: ["iTunes Search (PH/US/GB)", "Deezer Search", "MusicBrainz + Cover Art Archive"],
+          country: country.toUpperCase(),
+          mostPlayed: mostArt, bestNewSongs: newArt, newThisWeek: weekArt, recentReleases: recentArt,
+          source: "Apple Music + Spotify chart + YouTube Music Charts + Deezer + MusicBrainz",
+          youtubeChartsUrl: youtube.url,
+          youtubeChartImported: youtube.items.length > 0,
+          providers: {
+            apple: appleMost.length + appleNewSongs.length + appleAlbums.length > 0,
+            spotify: spotify.length > 0,
+            youtube: youtube.items.length > 0,
+            deezer: deezerTracks.length + deezerAlbums.length > 0,
+            musicbrainz: mbWeek.length + mbMonth.length > 0
+          },
           sectionSources: {
-            mostPlayed: "Spotify Philippines daily chart via Kworb",
-            bestNewSongs: "Recent chart entries with 45 or fewer chart days",
-            newThisWeek: "MusicBrainz album releases from the last 7 days",
-            recentReleases: "MusicBrainz album releases from the last 30 days"
+            mostPlayed: "Apple Music, YouTube Music, Spotify and Deezer",
+            bestNewSongs: "Apple Music new releases + recent Spotify/YouTube chart picks",
+            newThisWeek: "Apple Music, Deezer and MusicBrainz",
+            recentReleases: "Apple Music, Deezer and MusicBrainz"
           }
-        }, { headers: { "Cache-Control": "public, max-age=1800", "Access-Control-Allow-Origin": "*" } });
+        }, { headers: { "Cache-Control": "public, max-age=900", "Access-Control-Allow-Origin": "*" } });
       } catch (error) {
-        return Response.json({
-          error: "music_charts_unavailable",
-          message: String(error?.message || "Public music chart sources unavailable")
-        }, { status: 502, headers: { "Cache-Control": "no-store" } });
+        return Response.json({ error: "music_charts_unavailable", message: String(error?.message || "Public music sources unavailable") }, { status: 502, headers: { "Cache-Control": "no-store" } });
       }
+    }
+
+    if (url.pathname === "/_site/music/artwork") {
+      if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
+      const title = url.searchParams.get("title") || "";
+      const artist = url.searchParams.get("artist") || "";
+      const kind = url.searchParams.get("kind") === "album" ? "album" : "track";
+      if (!title || !artist || title.length > 180 || artist.length > 180) return Response.json({ image: "" }, { status: 400 });
+      const term = artist + " " + title;
+      const normalize = value => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      for (const storefront of ["ph", "us", "gb"]) {
+        try {
+          const response = await fetch("https://itunes.apple.com/search?country=" + storefront + "&entity=" + (kind === "album" ? "album" : "song") + "&limit=15&term=" + encodeURIComponent(term), { cf: { cacheTtl: 86400, cacheEverything: true } });
+          if (!response.ok) continue;
+          const results = (await response.json()).results || [];
+          const wanted = normalize(title), wantedArtist = normalize(artist);
+          const match = results.find(item => normalize(kind === "album" ? item.collectionName : item.trackName) === wanted && normalize(item.artistName) === wantedArtist) ||
+            results.find(item => normalize(kind === "album" ? item.collectionName : item.trackName) === wanted);
+          const image = match?.artworkUrl100 || match?.artworkUrl60 || "";
+          if (image) return Response.json({ image: image.replace(/\d+x\d+bb\.(jpg|png)/i, "600x600bb.$1"), provider: "iTunes" }, { headers: { "Cache-Control": "public, max-age=86400", "Access-Control-Allow-Origin": "*" } });
+        } catch {}
+      }
+      try {
+        const response = await fetch("https://api.deezer.com/search/" + (kind === "album" ? "album" : "track") + "?q=" + encodeURIComponent(term) + "&limit=10", { cf: { cacheTtl: 86400, cacheEverything: true } });
+        if (response.ok) {
+          const results = (await response.json()).data || [];
+          const match = results.find(item => normalize(item.title) === normalize(title) && (!item.artist?.name || normalize(item.artist.name) === normalize(artist))) || results.find(item => normalize(item.title) === normalize(title));
+          const image = kind === "album" ? (match?.cover_xl || match?.cover_big) : (match?.album?.cover_xl || match?.album?.cover_big);
+          if (image) return Response.json({ image, provider: "Deezer" }, { headers: { "Cache-Control": "public, max-age=86400", "Access-Control-Allow-Origin": "*" } });
+        }
+      } catch {}
+      return Response.json({ image: "" }, { headers: { "Cache-Control": "public, max-age=3600", "Access-Control-Allow-Origin": "*" } });
     }
 
     if (url.pathname === "/_site/release") {
