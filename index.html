@@ -226,8 +226,8 @@ async function loadMusicCharts(force=false){
     document.querySelector('.chart-source').textContent=(data.sectionSources?.mostPlayed||data.source||'Music chart')+' · '+country;
     document.querySelector('.player-top span:first-child').textContent='Most played · '+country;
     const providers=data.providers||{};
-    const providerNames=['Apple Music','Spotify','YouTube Music','Deezer','MusicBrainz'];
-    const providerKeys=['apple','spotify','youtube','deezer','musicbrainz'];
+    const providerNames=['Apple Music','Spotify','YouTube Music','Last.fm','Deezer','MusicBrainz'];
+    const providerKeys=['apple','spotify','youtube','lastfm','deezer','musicbrainz'];
     const labels=providerNames.map((name,index)=>name+(providers[providerKeys[index]]?' ✓':'')).join(' · ');
     const sourceNode=document.getElementById('music-sources');
     sourceNode.replaceChildren(document.createTextNode(labels+' · '));
