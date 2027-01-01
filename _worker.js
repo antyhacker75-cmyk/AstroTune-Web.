@@ -407,6 +407,57 @@ export default {
           });
         } catch { return []; }
       };
+      // Guest-mode YouTube Music editorial release feed. This is the same public
+      // WEB_REMIX browse route verified by /_site/music/innertube-release-probe.
+      const youtubeMusicNewReleases = async () => {
+        try {
+          const shell = await get("https://music.youtube.com/", "text/html", 900);
+          if (!shell.ok) return [];
+          const html = await shell.text();
+          const clientVersion = html.match(/"INNERTUBE_CLIENT_VERSION"\\s*:\\s*"([^"]+)"/)?.[1] || "";
+          if (!clientVersion) return [];
+          const response = await fetch("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", {
+            method: "POST",
+            headers: {
+              Accept: "application/json", "Content-Type": "application/json",
+              Origin: "https://music.youtube.com", Referer: "https://music.youtube.com/",
+              "X-Origin": "https://music.youtube.com", "X-YouTube-Client-Name": "67",
+              "X-YouTube-Client-Version": clientVersion,
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            },
+            body: JSON.stringify({
+              context: { client: { clientName: "WEB_REMIX", clientVersion, hl: "en", gl: country.toUpperCase() }, user: { lockedSafetyMode: false }, request: { useSsl: true } },
+              browseId: "FEmusic_new_releases_albums"
+            }),
+            cf: { cacheTtl: 900, cacheEverything: true }
+          });
+          if (!response.ok) return [];
+          const data = await response.json();
+          const sections = data?.contents?.singleColumnBrowseResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+          const textOf = value => (value?.runs || []).map(run => run.text || "").join("").trim();
+          const items = [];
+          for (const section of sections) {
+            const rows = section.gridRenderer?.items || section.musicCarouselShelfRenderer?.contents || [];
+            for (const row of rows) {
+              const item = row.musicTwoRowItemRenderer || {};
+              const nav = item.navigationEndpoint?.browseEndpoint || item.title?.runs?.[0]?.navigationEndpoint?.browseEndpoint || {};
+              const title = textOf(item.title);
+              const subtitle = textOf(item.subtitle);
+              if (!title || !nav.browseId) continue;
+              const parts = subtitle.split(/\\s*[•·]\\s*/);
+              const releaseType = parts[0] || "";
+              const artist = parts.slice(1).join(" • ").trim() || "Unknown artist";
+              const thumbnail = item.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails?.slice(-1)[0]?.url || "";
+              items.push({
+                id: nav.browseId, title, artist, image: thumbnail,
+                url: "https://music.youtube.com/browse/" + encodeURIComponent(nav.browseId),
+                releaseType, source: "YouTube Music new releases"
+              });
+            }
+          }
+          return items;
+        } catch { return []; }
+      };
       const recentAlbums = async (from, to, limit = 100) => {
         const date = value => value.toISOString().slice(0, 10);
         const query = "firstreleasedate:[" + date(from) + " TO " + date(to) + "] AND primarytype:album";
@@ -487,6 +538,10 @@ export default {
         const spotify = value(3), deezerTracks = value(4), deezerAlbums = value(5);
         const youtube = value(6, { items: [], available: false, url: "https://charts.youtube.com/charts/TopSongs/" + country + "/weekly" });
         const youtubeApi = value(7);
+        const youtubeMusicAlbums = await youtubeMusicNewReleases();
+        const youtubeMusicSingles = youtubeMusicAlbums
+          .filter(item => /^single$/i.test(item.releaseType))
+          .map(item => ({ ...item, source: "YouTube Music new single releases" }));
         // Independent catalogue fallbacks: charted albums are filtered by their actual release date.
         const [appleTopAlbums, deezerChartAlbums] = await Promise.all([
           appleFeed("most-played", 100, "albums").catch(() => []),
@@ -636,7 +691,7 @@ export default {
           appleMost.filter(item => releasedWithin(item, 30)),
           deezerTracks.filter(item => releasedWithin(item, 30))
         );
-        const bestNewSongs = merge(primaryNewSongs, spotifyNewTracks, recentChartTracks).slice(0, 20);
+        const bestNewSongs = merge(primaryNewSongs, youtubeMusicSingles, spotifyNewTracks, recentChartTracks).slice(0, 20);
         // Keep release sections date-accurate; never use general YouTube uploads as song releases.
         const inReleaseWindow = (item, days) => {
           const timestamp = Date.parse(item.releaseDate || "");
@@ -651,6 +706,7 @@ export default {
             && !/\b(various artists|bgm channel|cafe music bgm)\b/i.test(artist);
         };
         const newThisWeek = merge(
+          youtubeMusicAlbums.filter(isStandaloneRelease),
           appleAlbums.filter(item => inReleaseWindow(item, 7) && isStandaloneRelease(item)),
           appleTopAlbums.filter(item => inReleaseWindow(item, 7) && isStandaloneRelease(item)),
           deezerAlbums.filter(item => inReleaseWindow(item, 7) && isStandaloneRelease(item)),
@@ -658,6 +714,7 @@ export default {
           mbWeek.filter(isStandaloneRelease), spotifyWeekAlbums.filter(isStandaloneRelease)
         ).slice(0, 20);
         const recentReleases = merge(
+          youtubeMusicAlbums.filter(isStandaloneRelease),
           appleAlbums.filter(item => inReleaseWindow(item, 30) && isStandaloneRelease(item)),
           appleTopAlbums.filter(item => inReleaseWindow(item, 30) && isStandaloneRelease(item)),
           deezerAlbums.filter(item => inReleaseWindow(item, 30) && isStandaloneRelease(item)),
@@ -680,15 +737,15 @@ export default {
           providers: {
             apple: appleMost.length + appleNewSongs.length + appleAlbums.length > 0,
             spotify: spotify.length > 0 || spotifyRecentTracks.length > 0 || spotifyRecentAlbums.length > 0,
-            youtube: youtube.items.length > 0 || youtubeApi.length > 0,
+            youtube: youtube.items.length > 0 || youtubeApi.length > 0 || youtubeMusicAlbums.length > 0,
             deezer: deezerTracks.length + deezerAlbums.length > 0,
             musicbrainz: mbWeek.length + mbMonth.length > 0
           },
           sectionSources: {
             mostPlayed: "Apple Music, YouTube Music, Spotify and Deezer",
-            bestNewSongs: "Apple Music and Deezer new-release tracklists, with verified recent chart tracks and Spotify catalogue fallback",
-            newThisWeek: "Apple Music and Deezer new-release feeds, chart albums filtered by release date, MusicBrainz and Spotify",
-            recentReleases: "Apple Music, Deezer and MusicBrainz, with Spotify catalogue fallback"
+            bestNewSongs: "YouTube Music new single releases, Apple Music and Deezer new-release tracklists, verified recent chart tracks and Spotify catalogue fallback",
+            newThisWeek: "YouTube Music editorial new-release albums and singles, Apple Music and Deezer release feeds, MusicBrainz and Spotify",
+            recentReleases: "YouTube Music editorial new-release albums and singles, Apple Music, Deezer, MusicBrainz and Spotify"
           },
           diagnostics: {
             appleMost: appleMost.length,
@@ -708,7 +765,7 @@ export default {
             spotifyRecentAlbums: spotifyRecentAlbums.length,
             musicBrainzWeek: mbWeek.length,
             musicBrainzMonth: mbMonth.length,
-            bestNewSongs: bestNewSongs.length,
+            youtubeMusicNewReleases: youtubeMusicAlbums.length,\n            youtubeMusicNewSingles: youtubeMusicSingles.length,\n            bestNewSongs: bestNewSongs.length,
             newThisWeek: newThisWeek.length
           }
         }, { headers: { "Cache-Control": "public, max-age=900", "Access-Control-Allow-Origin": "*" } });
