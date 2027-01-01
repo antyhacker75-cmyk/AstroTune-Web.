@@ -167,9 +167,11 @@ document.getElementById('year').textContent = new Date().getFullYear();
       document.getElementById('most-played-artist').textContent=top.artist||'Unknown artist';
       document.querySelector('.player-top span:first-child').textContent='Most played · '+country;
     }
-  }catch{
-    ['most-played-songs','best-new-songs','new-this-week','recent-releases'].forEach(id=>{const box=document.getElementById(id);box.replaceChildren();const msg=document.createElement('div');msg.className='music-loading';msg.textContent='Music charts could not be loaded right now.';box.append(msg);});
+  }catch(error){
+    document.getElementById('most-played-title').textContent='Top songs are temporarily unavailable';
+    document.getElementById('most-played-artist').textContent='Please try again in a moment';
     document.getElementById('chart-updated').textContent='Charts unavailable';
+    ['most-played-songs','best-new-songs','new-this-week','recent-releases'].forEach(id=>{const box=document.getElementById(id);box.replaceChildren();const msg=document.createElement('div');msg.className='music-loading';msg.textContent='Music charts could not be loaded right now.';box.append(msg);});
   }
 })();
 
