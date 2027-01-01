@@ -424,10 +424,14 @@ export default {
         const deezerNewTracks = deezerTrackGroups.flat();
         const today = new Date(), weekAgo = new Date(today.getTime() - 7 * 86400000), monthAgo = new Date(today.getTime() - 30 * 86400000);
         const mbWeek = await recentAlbums(weekAgo, today), mbMonth = await recentAlbums(monthAgo, today);
+        const isRecentTrackRelease = item => {
+          const date = Date.parse(item.releaseDate || "");
+          return Number.isFinite(date) && date <= Date.now() && date >= Date.now() - 30 * 86400000;
+        };
         const primaryNewSongs = mergeInterleaved(
-          appleNewSongs.filter(item => releasedWithin(item, 30)),
-          ...appleAlbumTrackGroups.map(group => group.filter(item => releasedWithin(item, 30)).slice(0, 3)),
-          ...deezerTrackGroups.map(group => group.filter(item => releasedWithin(item, 30)).slice(0, 3))
+          appleNewSongs.filter(isRecentTrackRelease),
+          ...appleAlbumTrackGroups.map(group => group.filter(isRecentTrackRelease).slice(0, 3)),
+          ...deezerTrackGroups.map(group => group.filter(isRecentTrackRelease).slice(0, 3))
         );
         const primaryWeekAlbums = merge(appleAlbums.slice(0, 20), deezerAlbums, deezerVerifiedChartAlbums, mbWeek);
         const primaryRecentAlbums = merge(appleAlbums.slice(20), mbMonth, deezerAlbums, deezerVerifiedChartAlbums);
