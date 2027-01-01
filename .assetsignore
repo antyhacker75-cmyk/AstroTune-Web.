@@ -1,1 +1,9 @@
 _worker.js
+.git/
+.wrangler/
+node_modules/
+.dev.vars
+.dev.vars.*
+wrangler.jsonc
+.assetsignore
+.gitignore
