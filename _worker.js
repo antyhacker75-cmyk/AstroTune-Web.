@@ -385,7 +385,12 @@ export default {
           } catch { return null; }
         }));
         const deezerVerifiedChartAlbums = deezerChartAlbumDetails.filter(Boolean);
-        const deezerTrackGroups = await Promise.all(merge(deezerAlbums, deezerVerifiedChartAlbums).slice(0, 30).map(async album => {
+        const trackAlbumCutoff = Date.now() - 30 * 86400000;
+        const deezerTrackAlbums = merge(
+          deezerAlbums.filter(item => !item.releaseDate || (Date.parse(item.releaseDate) <= Date.now() && Date.parse(item.releaseDate) >= trackAlbumCutoff)),
+          deezerVerifiedChartAlbums.filter(item => Date.parse(item.releaseDate || "") <= Date.now() && Date.parse(item.releaseDate || "") >= trackAlbumCutoff)
+        );
+        const deezerTrackGroups = await Promise.all(deezerTrackAlbums.slice(0, 30).map(async album => {
           const albumId = String(album.id || "").match(/\d+/)?.[0];
           if (!albumId) return [];
           try {
