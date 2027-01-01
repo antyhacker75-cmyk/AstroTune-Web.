@@ -349,7 +349,7 @@ export default {
         ]);
         // Apple publishes new albums more consistently than a separate new-songs feed.
         // Expand a handful of those albums into their track listings using the public iTunes lookup endpoint.
-        const albumTrackGroups = await Promise.all(appleAlbums.slice(0, 20).map(async album => {
+        const lookupAppleAlbumTracks = async album => {
           const appleId = String(album.id || "").match(/(\d{6,})/)?.[1];
           if (!appleId) return [];
           try {
@@ -358,16 +358,19 @@ export default {
             const data = await response.json();
             return (data.results || []).filter(track => track.wrapperType === "track" && track.trackName).map(track => ({
               id: String(track.trackId || track.trackViewUrl || track.trackName),
-              title: track.trackName,
-              artist: track.artistName || album.artist,
-              image: track.artworkUrl100 ? track.artworkUrl100.replace(/\d+x\d+bb\\.(jpg|png)/i, "600x600bb.$1") : album.image,
-              url: track.trackViewUrl || album.url,
-              releaseDate: track.releaseDate || album.releaseDate,
+              title: track.trackName, artist: track.artistName || album.artist,
+              image: track.artworkUrl100 ? track.artworkUrl100.replace(/\d+x\d+bb\.(jpg|png)/i, "600x600bb.$1") : album.image,
+              url: track.trackViewUrl || album.url, releaseDate: track.releaseDate || album.releaseDate,
               source: "Apple Music new album tracks"
             }));
           } catch { return []; }
-        }));
-        const appleAlbumTracks = albumTrackGroups.flat();
+        };
+        // Expand editorial new-release albums and the regional top-album chart.
+        const appleTrackAlbums = merge(appleAlbums, appleTopAlbums)
+          .filter(album => !album.releaseDate || Date.parse(album.releaseDate) <= Date.now())
+          .slice(0, 40);
+        const appleAlbumTrackGroups = await Promise.all(appleTrackAlbums.map(lookupAppleAlbumTracks));
+        const appleAlbumTracks = appleAlbumTrackGroups.flat();
         // Chart album feeds can omit release dates; hydrate them from Deezer album metadata.
         const deezerChartAlbumDetails = await Promise.all(deezerChartAlbums.slice(0, 30).map(async album => {
           const albumId = String(album.id || "").match(/\d+/)?.[0];
@@ -408,7 +411,11 @@ export default {
         const deezerNewTracks = deezerTrackGroups.flat();
         const today = new Date(), weekAgo = new Date(today.getTime() - 7 * 86400000), monthAgo = new Date(today.getTime() - 30 * 86400000);
         const mbWeek = await recentAlbums(weekAgo, today), mbMonth = await recentAlbums(monthAgo, today);
-        const primaryNewSongs = merge(appleNewSongs, appleAlbumTracks, deezerNewTracks);
+        const primaryNewSongs = mergeInterleaved(
+          appleNewSongs,
+          ...appleAlbumTrackGroups.map(group => group.slice(0, 3)),
+          ...deezerTrackGroups.map(group => group.slice(0, 3))
+        );
         const primaryWeekAlbums = merge(appleAlbums.slice(0, 20), deezerAlbums, deezerVerifiedChartAlbums, mbWeek);
         const primaryRecentAlbums = merge(appleAlbums.slice(20), mbMonth, deezerAlbums, deezerVerifiedChartAlbums);
         // Use Spotify catalogue and recent YouTube music uploads to fill gaps when release feeds are sparse.
@@ -441,18 +448,25 @@ export default {
         // Apple and Deezer "new releases" feeds are already curated release feeds.
         // Keep their feed ordering instead of dropping everything when a provider omits or
         // delays its releaseDate metadata. Apply date windows to catalogue/search fallbacks.
+        const isStandaloneRelease = item => {
+          const title = norm(item.title), artist = norm(item.artist);
+          return !/\b(dj mix|radio mix|continuous mix|compilation|greatest hits|best of|karaoke|instrumental collection|bgm channel)\b/i.test(title)
+            && !/\bvarious artists\b/i.test(artist);
+        };
         const newThisWeek = merge(
-          appleAlbums,
-          deezerAlbums.filter(item => !item.releaseDate || inReleaseWindow(item, 7)),
-          appleTopAlbums.filter(item => inReleaseWindow(item, 7)),
-          deezerVerifiedChartAlbums.filter(item => inReleaseWindow(item, 7)),
-          deezerChartAlbums.filter(item => inReleaseWindow(item, 7)),
-          mbWeek,
-          spotifyWeekAlbums
+          appleAlbums.filter(item => inReleaseWindow(item, 7) && isStandaloneRelease(item)),
+          appleTopAlbums.filter(item => inReleaseWindow(item, 7) && isStandaloneRelease(item)),
+          deezerAlbums.filter(item => inReleaseWindow(item, 7) && isStandaloneRelease(item)),
+          deezerVerifiedChartAlbums.filter(item => inReleaseWindow(item, 7) && isStandaloneRelease(item)),
+          mbWeek.filter(isStandaloneRelease), spotifyWeekAlbums.filter(isStandaloneRelease)
         ).slice(0, 20);
-        const recentReleases = merge(appleAlbums.slice(20), appleAlbums.slice(0, 20),
-          deezerAlbums.filter(item => !item.releaseDate || inReleaseWindow(item, 30)),
-          deezerVerifiedChartAlbums.filter(item => inReleaseWindow(item, 30)), mbMonth, spotifyMonthAlbums).slice(0, 20);
+        const recentReleases = merge(
+          appleAlbums.filter(item => inReleaseWindow(item, 30) && isStandaloneRelease(item)),
+          appleTopAlbums.filter(item => inReleaseWindow(item, 30) && isStandaloneRelease(item)),
+          deezerAlbums.filter(item => inReleaseWindow(item, 30) && isStandaloneRelease(item)),
+          deezerVerifiedChartAlbums.filter(item => inReleaseWindow(item, 30) && isStandaloneRelease(item)),
+          mbMonth.filter(isStandaloneRelease), spotifyMonthAlbums.filter(isStandaloneRelease)
+        ).slice(0, 20);
         const [mostArt, newArt, weekArt, recentArt] = await Promise.all([
           Promise.all(mostPlayed.map(item => artwork(item, "track"))),
           Promise.all(bestNewSongs.map(item => artwork(item, "track"))),
@@ -485,6 +499,7 @@ export default {
             appleNewAlbums: appleAlbums.length,
             appleTopAlbums: appleTopAlbums.length,
             appleAlbumTracks: appleAlbumTracks.length,
+            appleTrackAlbums: appleTrackAlbums.length,
             deezerChartTracks: deezerTracks.length,
             deezerNewAlbums: deezerAlbums.length,
             deezerChartAlbums: deezerChartAlbums.length,
