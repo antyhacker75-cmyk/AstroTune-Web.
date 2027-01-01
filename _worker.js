@@ -414,7 +414,7 @@ export default {
           const shell = await get("https://music.youtube.com/", "text/html", 900);
           if (!shell.ok) return [];
           const html = await shell.text();
-          const clientVersion = html.match(/"INNERTUBE_CLIENT_VERSION"\\s*:\\s*"([^"]+)"/)?.[1] || "";
+          const clientVersion = html.match(/"INNERTUBE_CLIENT_VERSION"\s*:\s*"([^"]+)"/)?.[1] || "";
           if (!clientVersion) return [];
           const response = await fetch("https://music.youtube.com/youtubei/v1/browse?prettyPrint=false", {
             method: "POST",
@@ -444,7 +444,7 @@ export default {
               const title = textOf(item.title);
               const subtitle = textOf(item.subtitle);
               if (!title || !nav.browseId) continue;
-              const parts = subtitle.split(/\\s*[•·]\\s*/);
+              const parts = subtitle.split(/\s*[•·]\s*/);
               const releaseType = parts[0] || "";
               const artist = parts.slice(1).join(" • ").trim() || "Unknown artist";
               const thumbnail = item.thumbnailRenderer?.musicThumbnailRenderer?.thumbnail?.thumbnails?.slice(-1)[0]?.url || "";
