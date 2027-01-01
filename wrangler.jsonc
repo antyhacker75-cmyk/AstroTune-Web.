@@ -6,6 +6,30 @@
   "assets": {
     "directory": ".",
     "binding": "ASSETS",
-    "run_worker_first": ["/_site/*", "/download"]
+    "run_worker_first": [
+      "/_site/*",
+      "/download"
+    ]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ASTROTUNE_LIVE",
+        "class_name": "AstroTuneLiveCharts"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "AstroTuneLiveCharts"
+      ]
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "* * * * *"
+    ]
   }
 }
