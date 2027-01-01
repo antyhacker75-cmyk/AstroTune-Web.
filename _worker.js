@@ -162,9 +162,9 @@ export default {
       const country = String(request.cf?.country || "PH").toLowerCase().replace(/[^a-z]/g, "").slice(0, 2) || "ph";
       const clean = value => String(value || "").replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
       const norm = value => clean(value).toLowerCase().replace(/\(feat\.?[^)]*\)|\[feat\.?[^\]]*\]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
-      const get = async (url, accept = "application/json", ttl = 1800) => fetch(url, {
+      const get = async (url, accept = "application/json") => fetch(url, {
         headers: { Accept: accept, "User-Agent": "AstroTune-Web/1.0 (music discovery)" },
-        cf: { cacheTtl: ttl, cacheEverything: true }
+        cache: "no-store"
       });
       let spotifyToken = "";
       let spotifyTokenUntil = 0;
@@ -751,6 +751,7 @@ export default {
           Promise.all(recentReleases.map(item => artwork(item, "album")))
         ]);
         const chartPayload = {
+          generatedAt: Date.now(),
           country: country.toUpperCase(),
           mostPlayed: mostArt, bestNewSongs: newArt, newThisWeek: weekArt, recentReleases: recentArt,
           source: "Apple Music + Spotify + YouTube + Deezer + MusicBrainz",
