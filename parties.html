@@ -11,7 +11,7 @@
     <header class="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div>
         <h1 class="text-3xl font-extrabold tracking-tight flex items-center gap-3">
-          <svg class="w-8 h-8 text-white" fill="currentColor" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+          <img src="/assets/astrotune-app-icon.png" alt="" draggable="false" class="w-8 h-8 rounded-xl object-cover">
           AstroTune Parties
         </h1>
         <p class="text-gray-400 mt-1">Join a party to listen together in real time.</p>
@@ -139,6 +139,16 @@ async function fetchParties() {
 document.getElementById('search').addEventListener('input', render);
 fetchParties();
 setInterval(fetchParties, 2000);
+</script>
+<style>
+/* Keep branded UI from exposing destination previews on long press. */
+html,body,a,button,img,svg{-webkit-touch-callout:none}
+a,button,img,svg{-webkit-user-select:none;user-select:none}
+</style>
+<script>
+document.addEventListener('contextmenu',function(event){
+  if(event.target.closest('a,button,img,svg,.logo,.card')) event.preventDefault();
+},true);
 </script>
 </body>
 </html>

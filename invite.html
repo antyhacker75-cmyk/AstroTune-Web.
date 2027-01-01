@@ -206,5 +206,15 @@
   setInterval(refresh, 5000);
   setInterval(renderProgress, 1000);
 </script>
+<style>
+/* Keep branded UI from exposing destination previews on long press. */
+html,body,a,button,img,svg{-webkit-touch-callout:none}
+a,button,img,svg{-webkit-user-select:none;user-select:none}
+</style>
+<script>
+document.addEventListener('contextmenu',function(event){
+  if(event.target.closest('a,button,img,svg,.logo,.card')) event.preventDefault();
+},true);
+</script>
 </body>
 </html>

@@ -10,7 +10,7 @@
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:#000000;color:#FFFFFF}
 a{color:inherit;text-decoration:none}.wrap{width:min(1080px,100% - 36px);margin:auto}
 nav{height:76px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff12}
-.logo{display:flex;align-items:center;gap:11px;font-weight:850;font-size:1.13rem;letter-spacing:-.03em}.logo-mark{width:35px;height:35px;border-radius:12px;background:#1C1C1E;display:grid;place-items:center;box-shadow:none}.logo-mark svg{width:20px}
+.logo{display:flex;align-items:center;gap:11px;font-weight:850;font-size:1.13rem;letter-spacing:-.03em}.logo-mark{width:35px;height:35px;border-radius:12px;background:#1C1C1E;display:grid;place-items:center;box-shadow:none}.logo-mark img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
 .navlinks{display:flex;align-items:center;gap:22px;color:#8E8E93;font-size:.9rem}.navlinks a:hover{color:white}
 .hero{padding:86px 0 68px;display:grid;grid-template-columns:1.1fr .9fr;align-items:center;gap:48px}
 .eyebrow{display:inline-flex;align-items:center;gap:8px;border:1px solid #2C2C2E;background:#1C1C1E;color:#E5E5EA;padding:7px 12px;border-radius:99px;font-size:.75rem;font-weight:750;letter-spacing:.08em;text-transform:uppercase}
@@ -44,7 +44,7 @@ footer{border-top:1px solid #ffffff12;padding:22px 0 30px;color:#8E8E93;font-siz
 <body>
 <div class="wrap">
 <nav>
-  <a class="logo" href="/" aria-label="AstroTune home"><span class="logo-mark"><svg viewBox="0 0 24 24" fill="none"><path d="M9 18V5l12-2v13M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm12-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>AstroTune</a>
+  <a class="logo" href="/" aria-label="AstroTune home"><span class="logo-mark"><img src="/assets/astrotune-app-icon.png" alt="" draggable="false"></span>AstroTune</a>
   <div class="navlinks"><a href="/parties.html">Live parties</a><a href="#release-notes">What's new</a></div>
 </nav>
 <section class="hero">
@@ -217,6 +217,16 @@ function renderReleaseNotes(container, markdown) {
     toggle.textContent = 'Notes unavailable';
   }
 })();
+</script>
+<style>
+/* Keep branded UI from exposing destination previews on long press. */
+html,body,a,button,img,svg{-webkit-touch-callout:none}
+a,button,img,svg{-webkit-user-select:none;user-select:none}
+</style>
+<script>
+document.addEventListener('contextmenu',function(event){
+  if(event.target.closest('a,button,img,svg,.logo,.card')) event.preventDefault();
+},true);
 </script>
 </body>
 </html>
