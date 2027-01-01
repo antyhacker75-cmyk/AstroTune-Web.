@@ -173,7 +173,7 @@ document.getElementById('year').textContent = new Date().getFullYear();
     const data=await response.json();
     // Support both the normalized chart response and the existing songs/albums response.
     const mostPlayed=data.mostPlayed||data.songs||[];
-    const bestNewSongs=data.bestNewSongs||data.songs||[];
+    const bestNewSongs=data.bestNewSongs||[];
     const newThisWeek=data.newThisWeek||data.albums||[];
     const recentReleases=data.recentReleases||data.albums||[];
     renderRow('most-played-songs',mostPlayed);
