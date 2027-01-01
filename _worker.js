@@ -350,24 +350,37 @@ export default {
         // Apple publishes new albums more consistently than a separate new-songs feed.
         // Expand a handful of those albums into their track listings using the public iTunes lookup endpoint.
         const lookupAppleAlbumTracks = async album => {
-          const appleId = String(album.id || "").match(/(\d{6,})/)?.[1];
-          if (!appleId) return [];
-          try {
-            const response = await get("https://itunes.apple.com/lookup?id=" + appleId + "&entity=song&limit=15&country=" + country, "application/json", 21600);
-            if (!response.ok) return [];
-            const data = await response.json();
-            return (data.results || []).filter(track => track.wrapperType === "track" && track.trackName).map(track => ({
+          const appleId = String(album.id || "").match(/(\d{6,})/)?.[1] || "";
+          const mapTracks = results => (results || [])
+            .filter(track => track.trackName && track.wrapperType !== "collection")
+            .filter(track => {
+              const sameCollection = appleId && String(track.collectionId || "") === appleId;
+              const sameName = norm(track.collectionName || "") === norm(album.title || "");
+              return sameCollection || sameName;
+            })
+            .map(track => ({
               id: String(track.trackId || track.trackViewUrl || track.trackName),
               title: track.trackName, artist: track.artistName || album.artist,
               image: track.artworkUrl100 ? track.artworkUrl100.replace(/\d+x\d+bb\.(jpg|png)/i, "600x600bb.$1") : album.image,
               url: track.trackViewUrl || album.url, releaseDate: track.releaseDate || album.releaseDate,
               source: "Apple Music new album tracks"
             }));
+          try {
+            // Apple Music RSS IDs are not consistently resolvable through iTunes lookup.
+            // Search the public catalogue by album and verify the returned collection.
+            const term = encodeURIComponent((album.artist || "") + " " + (album.title || ""));
+            const response = await get("https://itunes.apple.com/search?country=" + country + "&entity=song&limit=50&term=" + term, "application/json", 21600);
+            if (!response.ok) return [];
+            const data = await response.json();
+            return mapTracks(data.results);
           } catch { return []; }
         };
-        // Expand editorial new-release albums and the regional top-album chart.
+        // Expand only genuinely recent albums; avoid spending requests on old chart catalogue.
         const appleTrackAlbums = merge(appleAlbums, appleTopAlbums)
-          .filter(album => !album.releaseDate || Date.parse(album.releaseDate) <= Date.now())
+          .filter(album => {
+            const date = Date.parse(album.releaseDate || "");
+            return Number.isFinite(date) && date <= Date.now() && date >= Date.now() - 30 * 86400000;
+          })
           .slice(0, 40);
         const appleAlbumTrackGroups = await Promise.all(appleTrackAlbums.map(lookupAppleAlbumTracks));
         const appleAlbumTracks = appleAlbumTrackGroups.flat();
@@ -412,9 +425,9 @@ export default {
         const today = new Date(), weekAgo = new Date(today.getTime() - 7 * 86400000), monthAgo = new Date(today.getTime() - 30 * 86400000);
         const mbWeek = await recentAlbums(weekAgo, today), mbMonth = await recentAlbums(monthAgo, today);
         const primaryNewSongs = mergeInterleaved(
-          appleNewSongs,
-          ...appleAlbumTrackGroups.map(group => group.slice(0, 3)),
-          ...deezerTrackGroups.map(group => group.slice(0, 3))
+          appleNewSongs.filter(item => releasedWithin(item, 30)),
+          ...appleAlbumTrackGroups.map(group => group.filter(item => releasedWithin(item, 30)).slice(0, 3)),
+          ...deezerTrackGroups.map(group => group.filter(item => releasedWithin(item, 30)).slice(0, 3))
         );
         const primaryWeekAlbums = merge(appleAlbums.slice(0, 20), deezerAlbums, deezerVerifiedChartAlbums, mbWeek);
         const primaryRecentAlbums = merge(appleAlbums.slice(20), mbMonth, deezerAlbums, deezerVerifiedChartAlbums);
@@ -451,7 +464,7 @@ export default {
         const isStandaloneRelease = item => {
           const title = norm(item.title), artist = norm(item.artist);
           return !/\b(dj mix|radio mix|continuous mix|compilation|greatest hits|best of|karaoke|instrumental collection|bgm channel)\b/i.test(title)
-            && !/\bvarious artists\b/i.test(artist);
+            && !/\b(various artists|bgm channel|cafe music bgm)\b/i.test(artist);
         };
         const newThisWeek = merge(
           appleAlbums.filter(item => inReleaseWindow(item, 7) && isStandaloneRelease(item)),
