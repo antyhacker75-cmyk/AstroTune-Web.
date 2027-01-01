@@ -150,15 +150,20 @@ document.getElementById('year').textContent = new Date().getFullYear();
     const response=await fetch('/_site/music/charts',{headers:{Accept:'application/json'}});
     if(!response.ok)throw new Error('Music charts unavailable');
     const data=await response.json();
-    renderRow('most-played-songs',data.mostPlayed);
-    renderRow('best-new-songs',data.bestNewSongs);
-    renderRow('new-this-week',data.newThisWeek);
-    renderRow('recent-releases',data.recentReleases);
-    const country=data.country||'US';
+    // Support both the normalized chart response and the existing songs/albums response.
+    const mostPlayed=data.mostPlayed||data.songs||[];
+    const bestNewSongs=data.bestNewSongs||data.songs||[];
+    const newThisWeek=data.newThisWeek||data.albums||[];
+    const recentReleases=data.recentReleases||data.albums||[];
+    renderRow('most-played-songs',mostPlayed);
+    renderRow('best-new-songs',bestNewSongs);
+    renderRow('new-this-week',newThisWeek);
+    renderRow('recent-releases',recentReleases);
+    const country=data.country||(String(data.source||'').toLowerCase().includes('philippines')?'PH':'US');
     document.getElementById('most-played-heading').textContent='Most played songs in '+country;
     document.getElementById('chart-country').textContent='Top songs · '+country;
     document.getElementById('chart-updated').textContent='Apple Music · '+country;
-    const top=(data.mostPlayed||[])[0];
+    const top=mostPlayed[0];
     if(top){
       document.getElementById('most-played-image').src=top.image||fallbackArt;
       document.getElementById('most-played-image').alt=(top.title||'Top song')+' cover art';
