@@ -26,7 +26,10 @@ export default {
             id: item.mbid || item.url || item.name,
             title: item.name || "Untitled",
             artist: item.artist?.name || "Unknown artist",
-            image: (item.image || []).find(image => image.size === "extralarge")?.["#text"] || "",
+            image: (() => {
+              const url = (item.image || []).find(image => image.size === "extralarge")?.["#text"] || "";
+              return url.includes("2a96cbd8b46e442fc41c2b86b821562f") ? "" : url;
+            })(),
             url: item.url || "",
             source: "Last.fm country chart"
           }));
@@ -119,6 +122,21 @@ export default {
           const key = norm(item.title) + "|" + norm(item.artist);
           if (!norm(item.title) || !norm(item.artist) || seen.has(key)) continue;
           seen.add(key); output.push(item);
+        }
+        return output;
+      };
+      const mergeInterleaved = (...groups) => {
+        const output = [], seen = new Set();
+        const lists = groups.map(group => Array.isArray(group) ? group : []);
+        const max = Math.max(0, ...lists.map(group => group.length));
+        for (let index = 0; index < max; index++) {
+          for (const group of lists) {
+            const item = group[index];
+            if (!item) continue;
+            const key = norm(item.title) + "|" + norm(item.artist);
+            if (!norm(item.title) || !norm(item.artist) || seen.has(key)) continue;
+            seen.add(key); output.push(item);
+          }
         }
         return output;
       };
@@ -336,7 +354,7 @@ export default {
         const today = new Date(), weekAgo = new Date(today.getTime() - 7 * 86400000), monthAgo = new Date(today.getTime() - 30 * 86400000);
         const mbWeek = await recentAlbums(weekAgo, today), mbMonth = await recentAlbums(monthAgo, today);
         const lastfm = await lastFmTracks();
-        const mostPlayed = merge(appleMost, lastfm, youtube.items, youtubeApi, spotify, deezerTracks).slice(0, 30);
+        const mostPlayed = mergeInterleaved(appleMost, lastfm, youtubeApi, youtube.items, spotify, deezerTracks).slice(0, 30);
         const bestNewSongs = merge(appleNewSongs, appleAlbumTracks, deezerNewTracks).slice(0, 20);
         const newThisWeek = merge(appleAlbums.slice(0, 20), deezerAlbums, mbWeek).slice(0, 20);
         const recentReleases = merge(appleAlbums.slice(20), mbMonth, deezerAlbums).slice(0, 20);
