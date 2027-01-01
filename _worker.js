@@ -340,6 +340,13 @@ export default {
         const spotify = value(3), deezerTracks = value(4), deezerAlbums = value(5);
         const youtube = value(6, { items: [], available: false, url: "https://charts.youtube.com/charts/TopSongs/" + country + "/weekly" });
         const youtubeApi = value(7);
+        // Independent catalogue fallbacks: charted albums are filtered by their actual release date.
+        const [appleTopAlbums, deezerChartAlbums] = await Promise.all([
+          appleFeed("top-albums", 100, "albums").catch(() => []),
+          get("https://api.deezer.com/chart/0/albums?limit=50", "application/json", 1800)
+            .then(async response => response.ok ? ((await response.json()).data || []).map(mapDeezer) : [])
+            .catch(() => [])
+        ]);
         // Apple publishes new albums more consistently than a separate new-songs feed.
         // Expand a handful of those albums into their track listings using the public iTunes lookup endpoint.
         const albumTrackGroups = await Promise.all(appleAlbums.slice(0, 20).map(async album => {
@@ -397,7 +404,13 @@ export default {
         const spotifyWeekAlbums = spotifyRecentAlbums.filter(item => releasedWithin(item, 7));
         const spotifyMonthAlbums = spotifyRecentAlbums.filter(item => releasedWithin(item, 30));
         const mostPlayed = mergeInterleaved(appleMost, youtubeApi, youtube.items, spotify, deezerTracks).slice(0, 30);
-        const bestNewSongs = merge(primaryNewSongs, spotifyNewTracks).slice(0, 20);
+        // If editorial release feeds fail, use chart/catalogue tracks only when their own
+        // release metadata proves they were released within the last 30 days.
+        const recentChartTracks = merge(
+          appleMost.filter(item => releasedWithin(item, 30)),
+          deezerTracks.filter(item => releasedWithin(item, 30))
+        );
+        const bestNewSongs = merge(primaryNewSongs, spotifyNewTracks, recentChartTracks).slice(0, 20);
         // Keep release sections date-accurate; never use general YouTube uploads as song releases.
         const inReleaseWindow = (item, days) => {
           const timestamp = Date.parse(item.releaseDate || "");
@@ -406,8 +419,14 @@ export default {
         // Apple and Deezer "new releases" feeds are already curated release feeds.
         // Keep their feed ordering instead of dropping everything when a provider omits or
         // delays its releaseDate metadata. Apply date windows to catalogue/search fallbacks.
-        const newThisWeek = merge(appleAlbums, deezerAlbums.filter(item => !item.releaseDate || inReleaseWindow(item, 7)),
-          mbWeek, spotifyWeekAlbums).slice(0, 20);
+        const newThisWeek = merge(
+          appleAlbums,
+          deezerAlbums.filter(item => !item.releaseDate || inReleaseWindow(item, 7)),
+          appleTopAlbums.filter(item => inReleaseWindow(item, 7)),
+          deezerChartAlbums.filter(item => inReleaseWindow(item, 7)),
+          mbWeek,
+          spotifyWeekAlbums
+        ).slice(0, 20);
         const recentReleases = merge(appleAlbums.slice(20), appleAlbums.slice(0, 20),
           deezerAlbums.filter(item => !item.releaseDate || inReleaseWindow(item, 30)), mbMonth, spotifyMonthAlbums).slice(0, 20);
         const [mostArt, newArt, weekArt, recentArt] = await Promise.all([
@@ -426,15 +445,33 @@ export default {
           providers: {
             apple: appleMost.length + appleNewSongs.length + appleAlbums.length > 0,
             spotify: spotify.length > 0 || spotifyRecentTracks.length > 0 || spotifyRecentAlbums.length > 0,
-            youtube: youtube.items.length > 0 || youtubeApi.length > 0 || youtubeRecentTracks.length > 0,
+            youtube: youtube.items.length > 0 || youtubeApi.length > 0,
             deezer: deezerTracks.length + deezerAlbums.length > 0,
             musicbrainz: mbWeek.length + mbMonth.length > 0
           },
           sectionSources: {
             mostPlayed: "Apple Music, YouTube Music, Spotify and Deezer",
-            bestNewSongs: "Apple Music and Deezer new-release tracklists, with Spotify recent releases as fallback",
-            newThisWeek: "Apple Music, Deezer and MusicBrainz, with Spotify catalogue fallback",
+            bestNewSongs: "Apple Music and Deezer new-release tracklists, with verified recent chart tracks and Spotify catalogue fallback",
+            newThisWeek: "Apple Music and Deezer new-release feeds, chart albums filtered by release date, MusicBrainz and Spotify",
             recentReleases: "Apple Music, Deezer and MusicBrainz, with Spotify catalogue fallback"
+          },
+          diagnostics: {
+            appleMost: appleMost.length,
+            appleNewSongs: appleNewSongs.length,
+            appleNewAlbums: appleAlbums.length,
+            appleTopAlbums: appleTopAlbums.length,
+            appleAlbumTracks: appleAlbumTracks.length,
+            deezerChartTracks: deezerTracks.length,
+            deezerNewAlbums: deezerAlbums.length,
+            deezerChartAlbums: deezerChartAlbums.length,
+            deezerAlbumTracks: deezerNewTracks.length,
+            spotifyChart: spotify.length,
+            spotifyRecentTracks: spotifyRecentTracks.length,
+            spotifyRecentAlbums: spotifyRecentAlbums.length,
+            musicBrainzWeek: mbWeek.length,
+            musicBrainzMonth: mbMonth.length,
+            bestNewSongs: bestNewSongs.length,
+            newThisWeek: newThisWeek.length
           }
         }, { headers: { "Cache-Control": "public, max-age=900", "Access-Control-Allow-Origin": "*" } });
       } catch (error) {
