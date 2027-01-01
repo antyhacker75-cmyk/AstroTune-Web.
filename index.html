@@ -181,9 +181,11 @@ document.getElementById('year').textContent = new Date().getFullYear();
     renderRow('new-this-week',newThisWeek);
     renderRow('recent-releases',recentReleases);
     const country=data.country||(String(data.source||'').toLowerCase().includes('philippines')?'PH':'US');
-    document.getElementById('most-played-heading').textContent='Most played songs in '+country;
-    document.getElementById('chart-country').textContent='Top songs · '+country;
-    document.getElementById('chart-updated').textContent='Apple Music · '+country;
+    document.getElementById('most-played-heading').textContent=country==='Global'?'Global most played songs':'Most played songs in '+country;
+    document.getElementById('chart-country').textContent=country==='Global'?'Global chart':'Top songs · '+country;
+    document.getElementById('chart-updated').textContent=(data.source||'Music charts')+' · '+country;
+    document.querySelector('.chart-source').textContent=(data.sectionSources?.mostPlayed||data.source||'Music chart')+' · '+country;
+    document.querySelector('.player-top span:first-child').textContent='Most played · '+country;
     const top=mostPlayed[0];
     if(top){
       document.getElementById('most-played-image').src=top.image||fallbackArt;
