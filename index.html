@@ -1,19 +1,129 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AstroTune · Listen Together</title>
-<script src="https://cdn.tailwindcss.com"></script>
+<meta name="theme-color" content="#090b16">
+<title>AstroTune — Listen Together</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#090b16;color:#f7f6ff}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -12%,#41317c 0%,#17162d 38%,#090b16 76%);color:#f7f6ff}
+a{color:inherit;text-decoration:none}.wrap{width:min(1080px,100% - 36px);margin:auto}
+nav{height:76px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ffffff12}
+.logo{display:flex;align-items:center;gap:11px;font-weight:850;font-size:1.13rem;letter-spacing:-.03em}.logo-mark{width:35px;height:35px;border-radius:12px;background:linear-gradient(140deg,#a18bff,#6849dc);display:grid;place-items:center;box-shadow:0 7px 24px #765cff55}.logo-mark svg{width:20px}
+.navlinks{display:flex;align-items:center;gap:22px;color:#aaa8c1;font-size:.9rem}.navlinks a:hover{color:white}
+.hero{padding:86px 0 68px;display:grid;grid-template-columns:1.1fr .9fr;align-items:center;gap:48px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;border:1px solid #a28cff45;background:#8c70ff14;color:#c8bcff;padding:7px 12px;border-radius:99px;font-size:.75rem;font-weight:750;letter-spacing:.08em;text-transform:uppercase}
+.dot{width:7px;height:7px;background:#9b86ff;border-radius:50%;box-shadow:0 0 12px #9b86ff}
+h1{font-size:clamp(3rem,7vw,5.7rem);line-height:.98;letter-spacing:-.075em;margin:22px 0 18px;max-width:650px}
+h1 span{background:linear-gradient(90deg,#b9aaff,#7d6aff);background-clip:text;color:transparent}
+.lead{font-size:1.12rem;line-height:1.7;color:#aaa9c0;max-width:560px;margin:0}
+.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.btn{display:inline-flex;justify-content:center;align-items:center;gap:10px;padding:14px 19px;border-radius:13px;font-weight:780;font-size:.92rem;transition:transform .2s,background .2s;border:1px solid transparent}
+.btn:hover{transform:translateY(-2px)}.primary{background:linear-gradient(135deg,#9078ff,#674de0);box-shadow:0 12px 30px #765cff3d;color:white}.secondary{background:#ffffff0b;border-color:#ffffff1b;color:#e7e4ff}
+.release-mini{margin-top:20px;color:#8987a3;font-size:.8rem}.release-mini strong{color:#c7bcff}
+.visual{position:relative;min-height:360px;display:grid;place-items:center}
+.glow{position:absolute;width:280px;height:280px;border-radius:50%;background:#795cff38;filter:blur(65px)}
+.player{position:relative;width:min(340px,100%);padding:20px;border-radius:27px;background:linear-gradient(145deg,#272443eF,#131525f5);border:1px solid #ffffff20;box-shadow:0 30px 90px #0008;transform:rotate(3deg)}
+.player-top{display:flex;justify-content:space-between;color:#aaa6c7;font-size:.72rem;letter-spacing:.1em;text-transform:uppercase}
+.album{height:190px;margin:18px 0;border-radius:19px;background:radial-gradient(circle at 68% 28%,#d6c5ff 0 3%,transparent 4%),radial-gradient(circle at 35% 65%,#b6a0ff 0 7%,transparent 8%),linear-gradient(135deg,#3b2c78,#8a69ed 50%,#292047);display:grid;place-items:center;overflow:hidden;position:relative}
+.album:before,.album:after{content:"";position:absolute;width:190px;height:190px;border:1px solid #ffffff40;border-radius:50%}.album:after{width:135px;height:135px}
+.disc{width:92px;height:92px;border-radius:50%;background:repeating-radial-gradient(circle,#171426 0 5px,#31294b 6px 8px);border:5px solid #ffffff20;display:grid;place-items:center;z-index:1}.disc:after{content:"";width:20px;height:20px;border-radius:50%;background:#b8a7ff}
+.song{font-weight:800;font-size:1.05rem}.artist{color:#9693ae;font-size:.8rem;margin-top:4px}.bars{display:flex;gap:4px;align-items:end;height:22px}.bars i{width:4px;border-radius:5px;background:#aa98ff;animation:beat .8s ease-in-out infinite alternate}.bars i:nth-child(2){height:17px;animation-delay:.2s}.bars i:nth-child(3){height:11px;animation-delay:.4s}.bars i:nth-child(4){height:20px;animation-delay:.1s}@keyframes beat{from{height:5px}to{height:20px}}
+.progress{height:4px;background:#ffffff20;border-radius:9px;margin:17px 0 8px;overflow:hidden}.progress span{display:block;width:63%;height:100%;background:#a48eff;border-radius:9px}.times{display:flex;justify-content:space-between;color:#77748f;font-size:.68rem}
+.features{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:8px 0 64px}
+.feature{padding:20px;border:1px solid #ffffff12;background:#ffffff06;border-radius:18px}.feature-icon{width:38px;height:38px;border-radius:12px;background:#8b72ff20;color:#b8a8ff;display:grid;place-items:center;margin-bottom:14px}.feature-icon svg{width:20px}.feature h3{margin:0 0 7px;font-size:.98rem}.feature p{margin:0;color:#9694ad;font-size:.84rem;line-height:1.55}
+.release{margin:0 0 72px;padding:25px;border-radius:22px;border:1px solid #8f7aff35;background:linear-gradient(130deg,#211d3b,#121524 75%);box-shadow:0 20px 60px #0003}
+.release-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}.release-kicker{font-size:.7rem;text-transform:uppercase;letter-spacing:.13em;color:#a99aff;font-weight:800}.release h2{font-size:1.55rem;letter-spacing:-.04em;margin:6px 0}.version{padding:7px 11px;border-radius:99px;background:#8d78ff20;border:1px solid #a18cff40;color:#c9bdff;font-size:.78rem;font-weight:800;white-space:nowrap}
+.notes{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.note{display:flex;gap:10px;padding:12px;border-radius:12px;background:#ffffff08;color:#c4c1d8;font-size:.83rem;line-height:1.5}.check{color:#a995ff;font-weight:900}.release-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:18px;color:#85829f;font-size:.77rem}.release-foot a{color:#c3b7ff;font-weight:750}
+footer{border-top:1px solid #ffffff12;padding:22px 0 30px;color:#77758f;font-size:.78rem}.foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media(max-width:760px){.hero{grid-template-columns:1fr;padding:62px 0 42px;gap:24px}.visual{min-height:300px}.player{width:min(310px,90%)}.album{height:160px}.features{grid-template-columns:1fr;padding-bottom:42px}.notes{grid-template-columns:1fr}.navlinks{gap:13px}.navlinks a:first-child{display:none}}
+@media(max-width:420px){.wrap{width:min(100% - 28px,1080px)}nav{height:65px}.hero{padding-top:48px}h1{font-size:3.2rem}.lead{font-size:1rem}.actions .btn{width:100%}.release{padding:19px}.release-head{align-items:center}}
+</style>
 </head>
-<body class="bg-[#0a0a0f] text-white font-sans min-h-screen flex flex-col items-center justify-center p-6">
-  <main class="text-center">
-    <h1 class="text-5xl font-extrabold mb-4 text-indigo-400">AstroTune</h1>
-    <p class="text-xl text-gray-400 mb-8">Listen together. Sync playback in real-time.</p>
-    <div class="flex gap-4 justify-center">
-      <a href="/parties.html" class="px-6 py-3 bg-indigo-600 rounded-lg font-bold">Browse Live Parties</a>
-      <a href="https://github.com/antyhacker75-cmyk/AstroTune/releases/latest/download/AstroTune-prod-universal-release.apk" download class="px-6 py-3 bg-gray-800 rounded-lg font-bold">Download App</a>
+<body>
+<div class="wrap">
+<nav>
+  <a class="logo" href="/" aria-label="AstroTune home"><span class="logo-mark"><svg viewBox="0 0 24 24" fill="none"><path d="M9 18V5l12-2v13M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm12-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>AstroTune</a>
+  <div class="navlinks"><a href="/parties.html">Live parties</a><a href="#release-notes">What's new</a></div>
+</nav>
+<section class="hero">
+  <div>
+    <div class="eyebrow"><span class="dot"></span> Music sounds better together</div>
+    <h1>Your music.<br><span>Your people.</span></h1>
+    <p class="lead">Discover live listening parties, sync up with friends, and enjoy every track together — wherever you are.</p>
+    <div class="actions">
+      <a class="btn primary" href="https://github.com/antyhacker75-cmyk/AstroTune/releases/latest/download/AstroTune-prod-universal-release.apk" download>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> Download AstroTune
+      </a>
+      <a class="btn secondary" href="/parties.html">Explore live parties <span aria-hidden="true">↗</span></a>
     </div>
-  </main>
+    <div class="release-mini">Latest release <strong id="hero-version">Checking…</strong> · Android app</div>
+  </div>
+  <div class="visual" aria-hidden="true"><div class="glow"></div><div class="player">
+    <div class="player-top"><span>AstroTune · Now playing</span><div class="bars"><i></i><i></i><i></i><i></i></div></div>
+    <div class="album"><div class="disc"></div></div>
+    <div class="song">Listen in sync</div><div class="artist">One room. Every beat.</div>
+    <div class="progress"><span></span></div><div class="times"><span>2:14</span><span>3:32</span></div>
+  </div></div>
+</section>
+<section class="features" aria-label="AstroTune features">
+  <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m16 0v-2a4 4 0 0 0-3-3.87M14 3.13a4 4 0 0 1 0 7.75M10 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></div><h3>Listen together</h3><p>Join live parties and share the moment with friends in real time.</p></article>
+  <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v18m-7-7 7 7 7-7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>Stay in sync</h3><p>Keep playback, queues, and party activity moving together.</p></article>
+  <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3 4 7v5c0 5 3.4 8 8 9 4.6-1 8-4 8-9V7l-8-4Z" stroke="currentColor" stroke-width="1.7"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>Your listening space</h3><p>Discover parties, check who's listening, and see what's playing.</p></article>
+</section>
+<section class="release" id="release-notes">
+  <div class="release-head"><div><div class="release-kicker">Fresh from the studio</div><h2>What's new in AstroTune</h2></div><span class="version" id="release-version">Latest release</span></div>
+  <div class="notes" id="release-notes-list">
+    <div class="note"><span class="check">✦</span><span>Loading the latest release highlights…</span></div>
+  </div>
+  <div class="release-foot"><span id="release-date">Release notes from GitHub</span><a id="release-link" href="https://github.com/antyhacker75-cmyk/AstroTune/releases/latest" target="_blank" rel="noopener">Full release notes ↗</a></div>
+</section>
+<footer><div class="foot"><span>© <span id="year"></span> AstroTune</span><span>Listen together. Stay in tune.</span></div></footer>
+</div>
+<script>
+document.getElementById('year').textContent = new Date().getFullYear();
+(async function loadLatestRelease(){
+  const version = document.getElementById('release-version');
+  const heroVersion = document.getElementById('hero-version');
+  const date = document.getElementById('release-date');
+  const list = document.getElementById('release-notes-list');
+  const link = document.getElementById('release-link');
+  try {
+    const response = await fetch('https://api.github.com/repos/antyhacker75-cmyk/AstroTune/releases/latest', {headers:{Accept:'application/vnd.github+json'}});
+    if (!response.ok) throw new Error('Release lookup failed');
+    const release = await response.json();
+    const tag = release.tag_name || release.name || 'Latest';
+    version.textContent = tag;
+    heroVersion.textContent = tag;
+    link.href = release.html_url || 'https://github.com/antyhacker75-cmyk/AstroTune/releases/latest';
+    date.textContent = release.published_at ? 'Released ' + new Date(release.published_at).toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'}) : 'Latest release notes';
+    const body = String(release.body || '');
+    const section = body.match(/\*\*Top Features\*\*([\s\S]*?)(?:\*\*Changelog\*\*|\*\*Install\*\*|$)/i);
+    let items = section ? [...section[1].matchAll(/^\s*\*\s+\*\*(.+?)\*\*:\s*(.+)$/gm)].map(m => m[1] + ': ' + m[2]) : [];
+    if (!items.length) items = body.split(/\r?\n/).filter(line => /^\s*[-*]\s+/.test(line)).map(line => line.replace(/^\s*[-*]\s+/, '').replace(/\*\*/g,'')).slice(0,6);
+    list.replaceChildren();
+    (items.length ? items.slice(0,6) : ['See the full release notes for the latest improvements.']).forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'note';
+      const mark = document.createElement('span');
+      mark.className = 'check';
+      mark.textContent = '✦';
+      const text = document.createElement('span');
+      text.textContent = item;
+      card.append(mark,text);
+      list.appendChild(card);
+    });
+  } catch {
+    version.textContent = 'See GitHub';
+    heroVersion.textContent = 'See GitHub';
+    list.replaceChildren();
+    const note = document.createElement('div');
+    note.className = 'note';
+    note.textContent = 'Could not load release highlights right now. Open the full release notes on GitHub.';
+    list.appendChild(note);
+  }
+})();
+</script>
 </body>
 </html>
