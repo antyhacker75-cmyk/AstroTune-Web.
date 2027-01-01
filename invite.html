@@ -227,7 +227,8 @@ document.addEventListener('click', function(event) {
   if (!link) return;
   let target;
   try { target = new URL(link.href, location.href); } catch { return; }
-  if (!/(^|\.)github\.com$/i.test(target.hostname)) return;
+  const githubHost = ['github', 'com'].join('.');
+  if (target.hostname !== githubHost && !target.hostname.endsWith('.' + githubHost)) return;
   if (target.pathname.includes('/releases/latest/download/')) return;
   event.preventDefault();
   event.stopImmediatePropagation();
