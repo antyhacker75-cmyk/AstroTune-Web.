@@ -118,7 +118,7 @@ export default {
       };
       let artworkRequests = 0;
       const artworkFetch = async (url, accept = "application/json") => {
-        if (artworkRequests >= 35) return null;
+        if (artworkRequests >= 25) return null;
         artworkRequests++;
         try { return await get(url, accept, 86400); } catch { return null; }
       };
@@ -175,10 +175,31 @@ export default {
         const appleMost = value(0), appleNewSongs = value(1), appleAlbums = value(2);
         const spotify = value(3), deezerTracks = value(4), deezerAlbums = value(5);
         const youtube = value(6, { items: [], available: false, url: "https://charts.youtube.com/charts/TopSongs/" + country + "/weekly" });
+        // Apple publishes new albums more consistently than a separate new-songs feed.
+        // Expand a handful of those albums into their track listings using the public iTunes lookup endpoint.
+        const albumTrackGroups = await Promise.all(appleAlbums.slice(0, 5).map(async album => {
+          const appleId = String(album.id || "").match(/(\\d{6,})/)?.[1];
+          if (!appleId) return [];
+          try {
+            const response = await get("https://itunes.apple.com/lookup?id=" + appleId + "&entity=song&limit=15&country=" + country, "application/json", 21600);
+            if (!response.ok) return [];
+            const data = await response.json();
+            return (data.results || []).filter(track => track.wrapperType === "track" && track.trackName).map(track => ({
+              id: String(track.trackId || track.trackViewUrl || track.trackName),
+              title: track.trackName,
+              artist: track.artistName || album.artist,
+              image: track.artworkUrl100 ? track.artworkUrl100.replace(/\\d+x\\d+bb\\.(jpg|png)/i, "600x600bb.$1") : album.image,
+              url: track.trackViewUrl || album.url,
+              releaseDate: track.releaseDate || album.releaseDate,
+              source: "Apple Music new album tracks"
+            }));
+          } catch { return []; }
+        }));
+        const appleAlbumTracks = albumTrackGroups.flat();
         const today = new Date(), weekAgo = new Date(today.getTime() - 7 * 86400000), monthAgo = new Date(today.getTime() - 30 * 86400000);
         const mbWeek = await recentAlbums(weekAgo, today), mbMonth = await recentAlbums(monthAgo, today);
         const mostPlayed = merge(appleMost, youtube.items, spotify, deezerTracks).slice(0, 20);
-        const bestNewSongs = merge(appleNewSongs, spotify.slice(0, 25), youtube.items.slice(0, 25)).slice(0, 20);
+        const bestNewSongs = merge(appleNewSongs, appleAlbumTracks, spotify.slice(0, 25), youtube.items.slice(0, 25)).slice(0, 20);
         const newThisWeek = merge(appleAlbums.slice(0, 20), deezerAlbums, mbWeek).slice(0, 20);
         const recentReleases = merge(appleAlbums.slice(20), mbMonth, deezerAlbums).slice(0, 20);
         const [mostArt, newArt, weekArt, recentArt] = await Promise.all([
