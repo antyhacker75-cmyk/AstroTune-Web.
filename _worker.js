@@ -12,29 +12,6 @@ export default {
         headers: { Accept: accept, "User-Agent": "AstroTune-Web/1.0 (music discovery)" },
         cf: { cacheTtl: ttl, cacheEverything: true }
       });
-      const countryName = code => ({ ph: "Philippines", us: "United States", gb: "United Kingdom", ca: "Canada", au: "Australia", jp: "Japan", kr: "South Korea", de: "Germany", fr: "France", br: "Brazil", mx: "Mexico", in: "India" }[code] || "Philippines");
-      const lastFmTracks = async () => {
-        if (!env.LASTFM_API_KEY) return [];
-        try {
-          const endpoint = "https://ws.audioscrobbler.com/2.0/?method=geo.getTopTracks&country=" +
-            encodeURIComponent(countryName(country)) + "&limit=50&api_key=" + encodeURIComponent(env.LASTFM_API_KEY) + "&format=json";
-          const response = await get(endpoint, "application/json", 1800);
-          if (!response.ok) return [];
-          const data = await response.json();
-          if (data.error || !data.tracks?.track) return [];
-          return data.tracks.track.map(item => ({
-            id: item.mbid || item.url || item.name,
-            title: item.name || "Untitled",
-            artist: item.artist?.name || "Unknown artist",
-            image: (() => {
-              const url = (item.image || []).find(image => image.size === "extralarge")?.["#text"] || "";
-              return url.includes("2a96cbd8b46e442fc41c2b86b821562f") ? "" : url;
-            })(),
-            url: item.url || "",
-            source: "Last.fm country chart"
-          }));
-        } catch { return []; }
-      };
       let spotifyToken = "";
       let spotifyTokenUntil = 0;
       const getSpotifyToken = async () => {
@@ -178,6 +155,30 @@ export default {
           return output;
         } catch { return []; }
       };
+      const spotifyRecentSearch = async kind => {
+        const token = await getSpotifyToken();
+        if (!token) return [];
+        try {
+          const response = await fetch("https://api.spotify.com/v1/search?type=" + kind + "&limit=50&market=" + country.toUpperCase() + "&q=" + encodeURIComponent("year:" + (new Date().getFullYear() - 1) + "-" + new Date().getFullYear()), {
+            headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+            cf: { cacheTtl: 21600, cacheEverything: true }
+          });
+          if (!response.ok) return [];
+          const data = await response.json();
+          if (kind === "album") return (data.albums?.items || []).map(album => ({
+            id: album.id, title: album.name || "Untitled album",
+            artist: (album.artists || []).map(value => value.name).join(", ") || "Unknown artist",
+            image: album.images?.[0]?.url || "", url: album.external_urls?.spotify || "",
+            releaseDate: album.release_date || "", source: "Spotify recent releases"
+          }));
+          return (data.tracks?.items || []).map(track => ({
+            id: track.id, title: track.name || "Untitled",
+            artist: (track.artists || []).map(value => value.name).join(", ") || "Unknown artist",
+            image: track.album?.images?.[0]?.url || "", url: track.external_urls?.spotify || "",
+            releaseDate: track.album?.release_date || "", source: "Spotify recent catalogue"
+          }));
+        } catch { return []; }
+      };
       const youtubeChart = async () => {
         const chartUrl = "https://charts.youtube.com/charts/TopSongs/" + country + "/weekly";
         try {
@@ -232,6 +233,28 @@ export default {
               source: "YouTube popular music videos"
             };
           }).filter(item => item.title && item.artist);
+        } catch { return []; }
+      };
+      const youtubeRecentMusic = async () => {
+        if (!env.YOUTUBE_API_KEY) return [];
+        try {
+          const publishedAfter = new Date(Date.now() - 30 * 86400000).toISOString();
+          const endpoint = "https://youtube.googleapis.com/youtube/v3/search?part=snippet&type=video&videoCategoryId=10&order=date&maxResults=50&regionCode=" +
+            country.toUpperCase() + "&publishedAfter=" + encodeURIComponent(publishedAfter) + "&q=" +
+            encodeURIComponent("official music video") + "&key=" + encodeURIComponent(env.YOUTUBE_API_KEY);
+          const response = await get(endpoint, "application/json", 1800);
+          if (!response.ok) return [];
+          const data = await response.json();
+          return (data.items || []).filter(video => video.id?.videoId).map(video => {
+            const snippet = video.snippet || {}, thumbs = snippet.thumbnails || {};
+            return {
+              id: video.id.videoId, title: snippet.title || "Untitled video",
+              artist: snippet.channelTitle || "Unknown artist",
+              image: thumbs.high?.url || thumbs.medium?.url || thumbs.default?.url || "",
+              url: "https://www.youtube.com/watch?v=" + video.id.videoId,
+              releaseDate: snippet.publishedAt || "", source: "YouTube recent music videos"
+            };
+          });
         } catch { return []; }
       };
       const recentAlbums = async (from, to, limit = 100) => {
@@ -353,11 +376,21 @@ export default {
         const deezerNewTracks = deezerTrackGroups.flat();
         const today = new Date(), weekAgo = new Date(today.getTime() - 7 * 86400000), monthAgo = new Date(today.getTime() - 30 * 86400000);
         const mbWeek = await recentAlbums(weekAgo, today), mbMonth = await recentAlbums(monthAgo, today);
-        const lastfm = await lastFmTracks();
-        const mostPlayed = mergeInterleaved(appleMost, lastfm, youtubeApi, youtube.items, spotify, deezerTracks).slice(0, 30);
-        const bestNewSongs = merge(appleNewSongs, appleAlbumTracks, deezerNewTracks).slice(0, 20);
-        const newThisWeek = merge(appleAlbums.slice(0, 20), deezerAlbums, mbWeek).slice(0, 20);
-        const recentReleases = merge(appleAlbums.slice(20), mbMonth, deezerAlbums).slice(0, 20);
+        const primaryNewSongs = merge(appleNewSongs, appleAlbumTracks, deezerNewTracks);
+        const primaryWeekAlbums = merge(appleAlbums.slice(0, 20), deezerAlbums, mbWeek);
+        const primaryRecentAlbums = merge(appleAlbums.slice(20), mbMonth, deezerAlbums);
+        // Use Spotify catalogue and recent YouTube music uploads to fill gaps when release feeds are sparse.
+        const needsTrackFallback = primaryNewSongs.length < 10;
+        const needsAlbumFallback = primaryWeekAlbums.length < 10 || primaryRecentAlbums.length < 10;
+        const [spotifyRecentTracks, spotifyRecentAlbums, youtubeRecentTracks] = await Promise.all([
+          needsTrackFallback ? spotifyRecentSearch("track") : Promise.resolve([]),
+          needsAlbumFallback ? spotifyRecentSearch("album") : Promise.resolve([]),
+          needsTrackFallback ? youtubeRecentMusic() : Promise.resolve([])
+        ]);
+        const mostPlayed = mergeInterleaved(appleMost, youtubeApi, youtube.items, spotify, deezerTracks).slice(0, 30);
+        const bestNewSongs = merge(primaryNewSongs, spotifyRecentTracks, youtubeRecentTracks).slice(0, 20);
+        const newThisWeek = merge(primaryWeekAlbums, spotifyRecentAlbums).slice(0, 20);
+        const recentReleases = merge(primaryRecentAlbums, spotifyRecentAlbums).slice(0, 20);
         const [mostArt, newArt, weekArt, recentArt] = await Promise.all([
           Promise.all(mostPlayed.map(item => artwork(item, "track"))),
           Promise.all(bestNewSongs.map(item => artwork(item, "track"))),
@@ -367,28 +400,22 @@ export default {
         return Response.json({
           country: country.toUpperCase(),
           mostPlayed: mostArt, bestNewSongs: newArt, newThisWeek: weekArt, recentReleases: recentArt,
-          source: "Apple Music + Last.fm + Spotify + YouTube Music Charts + Deezer + MusicBrainz",
+          source: "Apple Music + Spotify + YouTube + Deezer + MusicBrainz",
           youtubeChartsUrl: youtube.url,
           youtubeChartImported: youtube.items.length > 0,
           youtubeApiVideos: youtubeApi.length,
-          configuredKeys: {
-            lastfm: Boolean(env.LASTFM_API_KEY),
-            spotify: Boolean(env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET),
-            youtube: Boolean(env.YOUTUBE_API_KEY)
-          },
           providers: {
             apple: appleMost.length + appleNewSongs.length + appleAlbums.length > 0,
-            spotify: spotify.length > 0 || Boolean(env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET),
-            youtube: youtube.items.length > 0 || youtubeApi.length > 0,
-            lastfm: lastfm.length > 0,
+            spotify: spotify.length > 0 || spotifyRecentTracks.length > 0 || spotifyRecentAlbums.length > 0,
+            youtube: youtube.items.length > 0 || youtubeApi.length > 0 || youtubeRecentTracks.length > 0,
             deezer: deezerTracks.length + deezerAlbums.length > 0,
             musicbrainz: mbWeek.length + mbMonth.length > 0
           },
           sectionSources: {
             mostPlayed: "Apple Music, YouTube Music, Spotify and Deezer",
-            bestNewSongs: "Apple Music and Deezer new-release album tracklists",
-            newThisWeek: "Apple Music, Deezer and MusicBrainz",
-            recentReleases: "Apple Music, Deezer and MusicBrainz"
+            bestNewSongs: "Apple Music and Deezer new-release tracklists, with Spotify and recent YouTube uploads as fallback",
+            newThisWeek: "Apple Music, Deezer and MusicBrainz, with Spotify catalogue fallback",
+            recentReleases: "Apple Music, Deezer and MusicBrainz, with Spotify catalogue fallback"
           }
         }, { headers: { "Cache-Control": "public, max-age=900", "Access-Control-Allow-Origin": "*" } });
       } catch (error) {
