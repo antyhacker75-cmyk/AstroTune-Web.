@@ -61,7 +61,7 @@ export default {
             if (response.ok) {
               const data = await response.json();
               const front = (data.images || []).find(image => image.front) || (data.images || [])[0];
-              item.image = front?.thumbnails?.large || front?.thumbnails?.500 || front?.image || "";
+              item.image = front?.thumbnails?.large || front?.thumbnails?.["500"] || front?.image || "";
             }
           } catch {}
         }
