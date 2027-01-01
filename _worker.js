@@ -366,10 +366,10 @@ export default {
               source: "Apple Music new album tracks"
             }));
           try {
-            // Apple Music RSS IDs are not consistently resolvable through iTunes lookup.
-            // Search the public catalogue by album and verify the returned collection.
-            const term = encodeURIComponent((album.artist || "") + " " + (album.title || ""));
-            const response = await get("https://itunes.apple.com/search?country=" + country + "&entity=song&limit=50&term=" + term, "application/json", 21600);
+            // Resolve the exact Apple collection directly. Avoid parallel text searches,
+            // which trigger iTunes Search API rate limits (HTTP 429).
+            if (!appleId) return [];
+            const response = await get("https://itunes.apple.com/lookup?id=" + encodeURIComponent(appleId) + "&entity=song&country=" + country, "application/json", 21600);
             if (!response.ok) {
               releaseLookupDiagnostics.appleSearchHttpErrors.push(response.status);
               return [];
@@ -397,7 +397,11 @@ export default {
             return Number.isFinite(date) && date <= Date.now() && date >= Date.now() - 30 * 86400000;
           })
           .slice(0, 40);
-        const appleAlbumTrackGroups = await Promise.all(appleTrackAlbums.map(lookupAppleAlbumTracks));
+        // Serialize catalogue lookups to avoid burst traffic and provider throttling.
+        const appleAlbumTrackGroups = [];
+        for (const album of appleTrackAlbums.slice(0, 20)) {
+          appleAlbumTrackGroups.push(await lookupAppleAlbumTracks(album));
+        }
         const appleAlbumTracks = appleAlbumTrackGroups.flat();
         // Chart album feeds can omit release dates; hydrate them from Deezer album metadata.
         const deezerChartAlbumDetails = await Promise.all(deezerChartAlbums.slice(0, 30).map(async album => {
@@ -421,32 +425,35 @@ export default {
           deezerAlbums.filter(item => !item.releaseDate || (Date.parse(item.releaseDate) <= Date.now() && Date.parse(item.releaseDate) >= trackAlbumCutoff)),
           deezerVerifiedChartAlbums.filter(item => Date.parse(item.releaseDate || "") <= Date.now() && Date.parse(item.releaseDate || "") >= trackAlbumCutoff)
         );
-        const deezerTrackGroups = await Promise.all(deezerTrackAlbums.slice(0, 30).map(async album => {
+        const deezerTrackGroups = [];
+        for (const album of deezerTrackAlbums.slice(0, 20)) {
           const albumId = String(album.id || "").match(/\d+/)?.[0];
-          if (!albumId) return [];
+          if (!albumId) { deezerTrackGroups.push([]); continue; }
           try {
             const response = await get("https://api.deezer.com/album/" + albumId + "/tracks?limit=15", "application/json", 21600);
             if (!response.ok) {
               releaseLookupDiagnostics.deezerTrackHttpErrors.push(response.status);
-              return [];
+              deezerTrackGroups.push([]);
+              continue;
             }
             const data = await response.json();
             if (data.error) {
               releaseLookupDiagnostics.deezerTrackApiErrors++;
-              return [];
+              deezerTrackGroups.push([]);
+              continue;
             }
             releaseLookupDiagnostics.deezerTrackResults += (data.data || []).length;
-            return (data.data || []).map(track => ({
+            deezerTrackGroups.push((data.data || []).map(track => ({
               id: String(track.id), title: track.title || "Untitled",
               artist: track.artist?.name || album.artist, image: album.image || "",
               url: track.link || album.url, releaseDate: album.releaseDate || "",
               source: "Deezer new album tracks"
-            }));
+            })));
           } catch {
             releaseLookupDiagnostics.deezerTrackFetchErrors++;
-            return [];
+            deezerTrackGroups.push([]);
           }
-        }));
+        }
         const deezerNewTracks = deezerTrackGroups.flat();
         const today = new Date(), weekAgo = new Date(today.getTime() - 7 * 86400000), monthAgo = new Date(today.getTime() - 30 * 86400000);
         const mbWeek = await recentAlbums(weekAgo, today), mbMonth = await recentAlbums(monthAgo, today);
