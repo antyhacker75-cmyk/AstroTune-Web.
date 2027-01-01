@@ -149,6 +149,13 @@ export default {
       }
     }
 
+    if (url.pathname === "/_site/music/events") {
+      if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
+      const country = String(url.searchParams.get("country") || request.cf?.country || "PH").toUpperCase().replace(/[^A-Z]/g, "").slice(0, 2) || "PH";
+      const liveId = env.ASTROTUNE_LIVE.idFromName(country);
+      return env.ASTROTUNE_LIVE.get(liveId).fetch("https://astrotune-live/events");
+    }
+
     if (url.pathname === "/_site/music/charts") {
       if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
 
@@ -743,7 +750,7 @@ export default {
           Promise.all(newThisWeek.map(item => artwork(item, "album"))),
           Promise.all(recentReleases.map(item => artwork(item, "album")))
         ]);
-        return Response.json({
+        const chartPayload = {
           country: country.toUpperCase(),
           mostPlayed: mostArt, bestNewSongs: newArt, newThisWeek: weekArt, recentReleases: recentArt,
           source: "Apple Music + Spotify + YouTube + Deezer + MusicBrainz",
@@ -786,7 +793,12 @@ export default {
             bestNewSongs: bestNewSongs.length,
             newThisWeek: newThisWeek.length
           }
-        }, { headers: { "Cache-Control": "no-store, no-cache, must-revalidate", "Access-Control-Allow-Origin": "*" } });
+        };
+        const liveId = env.ASTROTUNE_LIVE.idFromName(country.toUpperCase());
+        await env.ASTROTUNE_LIVE.get(liveId).fetch("https://astrotune-live/publish", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(chartPayload)
+        });
+        return Response.json(chartPayload, { headers: { "Cache-Control": "no-store, no-cache, must-revalidate", "Access-Control-Allow-Origin": "*" } });
       } catch (error) {
         return Response.json({ error: "music_charts_unavailable", message: String(error?.message || "Public music sources unavailable") }, { status: 502, headers: { "Cache-Control": "no-store" } });
       }
@@ -887,5 +899,60 @@ export default {
     }
 
     return env.ASSETS.fetch(request);
+  },
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(fetch("https://astrotune-web.mlbbat.workers.dev/_site/music/charts?scheduled=" + controller.scheduledTime, {
+      headers: { Accept: "application/json" },
+      cf: { cacheTtl: 0, cacheEverything: false }
+    }).catch(() => null));
   }
 };
+
+export class AstroTuneLiveCharts {
+  constructor(state) {
+    this.state = state;
+    this.clients = new Set();
+  }
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/publish" && request.method === "POST") {
+      const payload = await request.json();
+      const serialized = JSON.stringify(payload);
+      const previous = await this.state.storage.get("snapshot");
+      const changed = previous !== serialized;
+      if (changed) {
+        await this.state.storage.put("snapshot", serialized);
+        const frame = "event: charts\\ndata: " + serialized + "\\n\\n";
+        const encoder = new TextEncoder();
+        for (const client of this.clients) {
+          try { client.enqueue(encoder.encode(frame)); }
+          catch { this.clients.delete(client); }
+        }
+      }
+      return Response.json({ ok: true, changed });
+    }
+    if (url.pathname === "/events" && request.method === "GET") {
+      let client;
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        start: async controller => {
+          client = controller;
+          this.clients.add(controller);
+          controller.enqueue(encoder.encode(": connected\\n\\n"));
+          const snapshot = await this.state.storage.get("snapshot");
+          if (snapshot) controller.enqueue(encoder.encode("event: charts\\ndata: " + snapshot + "\\n\\n"));
+        },
+        cancel: () => { if (client) this.clients.delete(client); }
+      });
+      return new Response(stream, {
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          "Connection": "keep-alive",
+          "X-Accel-Buffering": "no"
+        }
+      });
+    }
+    return new Response("Not found", { status: 404 });
+  }
+}
