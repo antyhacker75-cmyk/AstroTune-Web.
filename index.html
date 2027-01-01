@@ -158,6 +158,8 @@ const fallbackArt = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg
 let musicLoadInProgress=false;
 let lastMusicLoad=0;
 let lastFeaturedKey='';
+let liveConnected=false;
+let liveEventSource=null;
 const imageFor = (item, kind) => {
   const img=document.createElement('img');
   img.alt=(item.title||'Music')+' artwork';
@@ -219,58 +221,47 @@ const renderRow=(id,items,kind)=>{
     box.append(msg);
   }
 };
-async function loadMusicCharts(force=false){
-  if(musicLoadInProgress)return;
-  if(!force&&Date.now()-lastMusicLoad<300000)return;
-  musicLoadInProgress=true;
+function applyMusicCharts(data){
+  if(!data||data.error)throw new Error(data?.message||'Music charts unavailable');
   const status=document.getElementById('chart-updated');
-  try{
-    const cacheBucket=Math.floor(Date.now()/60000);
-    const response=await fetch('/_site/music/charts?refresh='+cacheBucket,{headers:{Accept:'application/json'},cache:'no-store'});
-    if(!response.ok)throw new Error('Music charts unavailable');
-    const data=await response.json();
-    if(data.error)throw new Error(data.message||'Music charts unavailable');
-    const mostPlayed=data.mostPlayed||[];
-    const bestNewSongs=data.bestNewSongs||[];
-    const newThisWeek=data.newThisWeek||[];
-    const recentReleases=data.recentReleases||[];
-    renderRow('most-played-songs',mostPlayed,'track');
-    renderRow('best-new-songs',bestNewSongs,'track');
-    renderRow('new-this-week',newThisWeek,'album');
-    renderRow('recent-releases',recentReleases,'album');
-    const country=data.country||'PH';
-    document.getElementById('most-played-heading').textContent='Most played songs in '+country;
-    document.getElementById('chart-country').textContent='Top songs · '+country;
-    document.querySelector('.chart-source').textContent=(data.sectionSources?.mostPlayed||data.source||'Music chart')+' · '+country;
-    document.querySelector('.player-top span:first-child').textContent='Most played · '+country;
-    const providers=data.providers||{};
-    const providerNames=['Apple Music','Spotify','YouTube','Deezer','MusicBrainz'];
-    const providerKeys=['apple','spotify','youtube','deezer','musicbrainz'];
-    const labels=providerNames.map((name,index)=>name+(providers[providerKeys[index]]?' ✓':'')).join(' · ');
-    const sourceNode=document.getElementById('music-sources');
-    sourceNode.replaceChildren(document.createTextNode(labels+' · '));
-    if(data.youtubeChartsUrl){
-      const yt=document.createElement('a');yt.href=data.youtubeChartsUrl;yt.target='_blank';yt.rel='noopener noreferrer';yt.textContent='Open YouTube charts';
-      sourceNode.append(yt);
-    }
-    status.textContent='Updated '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+' · refreshes automatically';
-    const top=mostPlayed[0];
-    if(top){
-      const featuredKey=String(top.id||top.title)+'|'+String(top.artist||'');
-      if(featuredKey===lastFeaturedKey){lastMusicLoad=Date.now();return;}
+  const mostPlayed=data.mostPlayed||[];
+  const bestNewSongs=data.bestNewSongs||[];
+  const newThisWeek=data.newThisWeek||[];
+  const recentReleases=data.recentReleases||[];
+  renderRow('most-played-songs',mostPlayed,'track');
+  renderRow('best-new-songs',bestNewSongs,'track');
+  renderRow('new-this-week',newThisWeek,'album');
+  renderRow('recent-releases',recentReleases,'album');
+  const country=data.country||'PH';
+  document.getElementById('most-played-heading').textContent='Most played songs in '+country;
+  document.getElementById('chart-country').textContent='Top songs · '+country;
+  document.querySelector('.chart-source').textContent=(data.sectionSources?.mostPlayed||data.source||'Music chart')+' · '+country;
+  document.querySelector('.player-top span:first-child').textContent='Most played · '+country;
+  const providers=data.providers||{};
+  const providerNames=['Apple Music','Spotify','YouTube','Deezer','MusicBrainz'];
+  const providerKeys=['apple','spotify','youtube','deezer','musicbrainz'];
+  const labels=providerNames.map((name,index)=>name+(providers[providerKeys[index]]?' ✓':'')).join(' · ');
+  const sourceNode=document.getElementById('music-sources');
+  sourceNode.replaceChildren(document.createTextNode(labels+' · '));
+  if(data.youtubeChartsUrl){
+    const yt=document.createElement('a');yt.href=data.youtubeChartsUrl;yt.target='_blank';yt.rel='noopener noreferrer';yt.textContent='Open YouTube charts';
+    sourceNode.append(yt);
+  }
+  status.textContent=(liveConnected?'Live · updated ':'Updated ')+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})+(liveConnected?'':' · connecting live updates');
+  const top=mostPlayed[0];
+  if(top){
+    const featuredKey=String(top.id||top.title)+'|'+String(top.artist||'');
+    if(featuredKey!==lastFeaturedKey){
       lastFeaturedKey=featuredKey;
       const cover=document.getElementById('most-played-image');
       cover.alt=(top.title||'Top song')+' cover art';
       const loadFeaturedArt=async()=>{
-        if(top.image){
-          cover.src=top.image;
-          return;
-        }
+        if(top.image){cover.src=top.image;return;}
         try{
           const params=new URLSearchParams({title:top.title||'',artist:top.artist||'',kind:'track'});
           const response=await fetch('/_site/music/artwork?'+params.toString());
-          const data=response.ok?await response.json():null;
-          cover.src=data?.image||fallbackArt;
+          const result=response.ok?await response.json():null;
+          cover.src=result?.image||fallbackArt;
         }catch{cover.src=fallbackArt;}
       };
       cover.onerror=async()=>{
@@ -278,26 +269,50 @@ async function loadMusicCharts(force=false){
         try{
           const params=new URLSearchParams({title:top.title||'',artist:top.artist||'',kind:'track'});
           const response=await fetch('/_site/music/artwork?'+params.toString());
-          const data=response.ok?await response.json():null;
-          cover.src=data?.image||fallbackArt;
+          const result=response.ok?await response.json():null;
+          cover.src=result?.image||fallbackArt;
         }catch{cover.src=fallbackArt;}
       };
       loadFeaturedArt();
       document.getElementById('most-played-title').textContent=top.title||'Untitled';
       document.getElementById('most-played-artist').textContent=top.artist||'Unknown artist';
     }
-    lastMusicLoad=Date.now();
+  }
+  lastMusicLoad=Date.now();
+}
+async function loadMusicCharts(force=false){
+  if(musicLoadInProgress)return;
+  if(!force&&Date.now()-lastMusicLoad<300000)return;
+  musicLoadInProgress=true;
+  try{
+    const response=await fetch('/_site/music/charts?refresh='+Date.now(),{headers:{Accept:'application/json'},cache:'no-store'});
+    if(!response.ok)throw new Error('Music charts unavailable');
+    applyMusicCharts(await response.json());
   }catch(error){
-    status.textContent='Charts temporarily unavailable · retrying automatically';
-    ['most-played-songs','best-new-songs','new-this-week','recent-releases'].forEach(id=>{
-      const box=document.getElementById(id);
-      if(!box.children.length){const msg=document.createElement('div');msg.className='music-loading';msg.textContent='Music charts are reconnecting…';box.append(msg);}
-    });
+    document.getElementById('chart-updated').textContent='Charts temporarily unavailable · live connection retrying';
   }finally{musicLoadInProgress=false;}
+}
+function connectMusicEvents(){
+  if(!('EventSource' in window))return;
+  const events=new EventSource('/_site/music/events');
+  liveEventSource=events;
+  events.onopen=()=>{
+    liveConnected=true;
+    document.getElementById('chart-updated').textContent='Live · connected';
+  };
+  events.addEventListener('charts',event=>{
+    try{applyMusicCharts(JSON.parse(event.data));}
+    catch{document.getElementById('chart-updated').textContent='Live · waiting for valid chart data';}
+  });
+  events.onerror=()=>{
+    liveConnected=false;
+    document.getElementById('chart-updated').textContent='Reconnecting to live charts…';
+  };
 }
 document.getElementById('year').textContent=new Date().getFullYear();
 loadMusicCharts(true);
-setInterval(()=>loadMusicCharts(true),60*1000);
+connectMusicEvents();
+setInterval(()=>{if(!liveConnected)loadMusicCharts(true);},60*1000);
 window.addEventListener('focus',()=>loadMusicCharts(false));
 window.addEventListener('pageshow',()=>loadMusicCharts(false));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadMusicCharts(false);});
