@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#000000">
   <title>AstroTune Party</title>
   <style>
-    :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif}
+    :root{color-scheme:light dark;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif}
     *{box-sizing:border-box}
     body{margin:0;min-height:100svh;display:flex;align-items:center;justify-content:center;padding:28px 16px;background:#000000;color:#FFFFFF}
     main{width:min(500px,100%);margin:auto;background:#0D0D0F;border:1px solid #2C2C2E;border-radius:28px;padding:clamp(22px,5vw,34px);text-align:center;box-shadow:0 20px 60px #0008}
@@ -44,7 +44,26 @@
     .download{background:#1C1C1E;color:#FFFFFF}
     .notice{color:#8E8E93;font-size:.82rem;line-height:1.5;margin:16px 0 0}
     .error{color:#FFB4AB}
-  </style>
+  
+    /* Follow the device/browser appearance setting. Dark mode keeps the existing white artwork glow. */
+    @media (prefers-color-scheme:light){
+      :root{color-scheme:light}
+      body{background:#F2F2F7;color:#1C1C1E}
+      main{background:#FFFFFF;border-color:#D1D1D6;box-shadow:0 18px 48px #00000012}
+      .brand,.code,.music-art svg,.member-chip,.host-tag{color:#1C1C1E}
+      .music-art{background:#F2F2F7;border-color:#D1D1D6;box-shadow:0 0 0 1px #00000005,0 0 22px #00000012,0 12px 34px #0000000D,0 18px 40px #0000000A}
+      .progress-track{background:#D1D1D6}
+      .progress-fill{background:#1C1C1E}
+      button{background:#1C1C1E;color:#FFFFFF}
+      .pill{background:#F2F2F7;border-color:#E5E5EA;color:#48484A}
+      .panel{background:#FFFFFF;border-color:#D1D1D6}
+      .member-chip{background:#F2F2F7;border-color:#E5E5EA}
+      .member-avatar{background:#E5E5EA;color:#1C1C1E}
+      .download{background:#E5E5EA;color:#1C1C1E}
+      .artist,.progress-time,.members,.members-heading,.muted,.label,.notice{color:#6E6E73}
+      .error{color:#B42318}
+    }
+</style>
 </head>
 <body>
   <main>
