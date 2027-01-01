@@ -342,7 +342,7 @@ export default {
         const youtubeApi = value(7);
         // Independent catalogue fallbacks: charted albums are filtered by their actual release date.
         const [appleTopAlbums, deezerChartAlbums] = await Promise.all([
-          appleFeed("top-albums", 100, "albums").catch(() => []),
+          appleFeed("most-played", 100, "albums").catch(() => []),
           get("https://api.deezer.com/chart/0/albums?limit=50", "application/json", 1800)
             .then(async response => response.ok ? ((await response.json()).data || []).map(mapDeezer) : [])
             .catch(() => [])
@@ -350,7 +350,7 @@ export default {
         // Apple publishes new albums more consistently than a separate new-songs feed.
         // Expand a handful of those albums into their track listings using the public iTunes lookup endpoint.
         const albumTrackGroups = await Promise.all(appleAlbums.slice(0, 20).map(async album => {
-          const appleId = String(album.id || "").match(/(\\d{6,})/)?.[1];
+          const appleId = String(album.id || "").match(/(\d{6,})/)?.[1];
           if (!appleId) return [];
           try {
             const response = await get("https://itunes.apple.com/lookup?id=" + appleId + "&entity=song&limit=15&country=" + country, "application/json", 21600);
@@ -360,7 +360,7 @@ export default {
               id: String(track.trackId || track.trackViewUrl || track.trackName),
               title: track.trackName,
               artist: track.artistName || album.artist,
-              image: track.artworkUrl100 ? track.artworkUrl100.replace(/\\d+x\\d+bb\\.(jpg|png)/i, "600x600bb.$1") : album.image,
+              image: track.artworkUrl100 ? track.artworkUrl100.replace(/\d+x\d+bb\\.(jpg|png)/i, "600x600bb.$1") : album.image,
               url: track.trackViewUrl || album.url,
               releaseDate: track.releaseDate || album.releaseDate,
               source: "Apple Music new album tracks"
@@ -369,7 +369,7 @@ export default {
         }));
         const appleAlbumTracks = albumTrackGroups.flat();
         const deezerTrackGroups = await Promise.all(deezerAlbums.slice(0, 20).map(async album => {
-          const albumId = String(album.id || "").match(/\\d+/)?.[0];
+          const albumId = String(album.id || "").match(/\d+/)?.[0];
           if (!albumId) return [];
           try {
             const response = await get("https://api.deezer.com/album/" + albumId + "/tracks?limit=15", "application/json", 21600);
