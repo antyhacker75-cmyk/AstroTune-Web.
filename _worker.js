@@ -116,6 +116,12 @@ export default {
           })).sort((x, y) => y.releaseDate.localeCompare(x.releaseDate));
         } catch { return []; }
       };
+      let artworkRequests = 0;
+      const artworkFetch = async (url, accept = "application/json") => {
+        if (artworkRequests >= 35) return null;
+        artworkRequests++;
+        try { return await get(url, accept, 86400); } catch { return null; }
+      };
       const artwork = async (item, kind) => {
         if (item.image) return item;
         const title = norm(item.title), artist = norm(item.artist), term = item.artist + " " + item.title;
@@ -123,8 +129,8 @@ export default {
         for (const storefront of ["ph", "us", "gb"]) {
           try {
             const entity = kind === "album" ? "album" : "song";
-            const response = await get("https://itunes.apple.com/search?country=" + storefront + "&entity=" + entity + "&limit=15&term=" + encodeURIComponent(term), "application/json", 86400);
-            if (!response.ok) continue;
+            const response = await artworkFetch("https://itunes.apple.com/search?country=" + storefront + "&entity=" + entity + "&limit=15&term=" + encodeURIComponent(term));
+            if (!response?.ok) continue;
             const results = (await response.json()).results || [];
             const getTitle = value => norm(kind === "album" ? value.collectionName : value.trackName);
             const getArtist = value => norm(value.artistName);
@@ -136,8 +142,8 @@ export default {
         }
         try {
           const kindPath = kind === "album" ? "album" : "track";
-          const response = await get("https://api.deezer.com/search/" + kindPath + "?q=" + encodeURIComponent(term) + "&limit=15", "application/json", 86400);
-          if (response.ok) {
+          const response = await artworkFetch("https://api.deezer.com/search/" + kindPath + "?q=" + encodeURIComponent(term) + "&limit=15");
+          if (response?.ok) {
             const results = (await response.json()).data || [];
             const match = results.find(value => norm(value.title) === title && (!value.artist?.name || norm(value.artist.name) === artist)) ||
               results.find(value => norm(value.title) === title);
@@ -145,6 +151,13 @@ export default {
             if (image) { item.image = image; item.artworkProvider = "Deezer"; return item; }
           }
         } catch {}
+        if (!item.image && kind === "album" && /^[0-9a-f-]{36}$/i.test(String(item.id || ""))) {
+          const response = await artworkFetch("https://coverartarchive.org/release-group/" + item.id + "/front-500", "image/*");
+          if (response?.ok && response.headers.get("content-type")?.startsWith("image/")) {
+            item.image = response.url;
+            item.artworkProvider = "Cover Art Archive";
+          }
+        }
         return item;
       };
 
