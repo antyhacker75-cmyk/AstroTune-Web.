@@ -23,7 +23,7 @@ export default {
         }
 
         const release = await upstream.json();
-        const body = String(release.body || "").replace(/https?:\\/\\/github\\.com\\/[^\\s)\\]]+/gi, "");
+        const body = String(release.body || "").replace(/https?:\/\/github\.com\/[^\s)\]]+/gi, "");
         return Response.json({
           tag_name: release.tag_name || "",
           name: release.name || "",
