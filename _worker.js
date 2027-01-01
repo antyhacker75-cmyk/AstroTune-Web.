@@ -275,7 +275,7 @@ export default {
         let lastError = "unavailable";
         for (const host of ["https://rss.marketingtools.apple.com", "https://rss.applemarketingtools.com"]) {
           try {
-            const response = await get(host + "/api/v2/" + country + "/music/" + feed + "/" + limit + "/" + type + ".json", "application/json", 300);
+            const response = await get(host + "/api/v2/" + country + "/music/" + feed + "/" + limit + "/" + type + ".json", "application/json", 60);
             if (!response.ok) { lastError = String(response.status); continue; }
             const json = await response.json();
             return (json.feed?.results || []).map(mapApple);
@@ -285,7 +285,7 @@ export default {
       };
       const spotifyChart = async () => {
         try {
-          const response = await get("https://kworb.net/spotify/country/" + country + "_daily.html", "text/html", 300);
+          const response = await get("https://kworb.net/spotify/country/" + country + "_daily.html", "text/html", 60);
           if (!response.ok) return [];
           const html = await response.text(), rows = [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)], output = [];
           for (const row of rows) {
@@ -339,7 +339,7 @@ export default {
       const youtubeChart = async () => {
         const chartUrl = "https://charts.youtube.com/charts/TopSongs/" + country + "/weekly";
         try {
-          const response = await get(chartUrl, "text/html", 300);
+          const response = await get(chartUrl, "text/html", 60);
           if (!response.ok) return { items: [], available: false, url: chartUrl };
           const html = await response.text();
           const rows = [...html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)], items = [];
@@ -374,7 +374,7 @@ export default {
         try {
           const endpoint = "https://youtube.googleapis.com/youtube/v3/videos?part=snippet,statistics&chart=mostPopular&regionCode=" +
             country.toUpperCase() + "&videoCategoryId=10&maxResults=50&key=" + encodeURIComponent(env.YOUTUBE_API_KEY);
-          const response = await get(endpoint, "application/json", 300);
+          const response = await get(endpoint, "application/json", 60);
           if (!response.ok) return [];
           const data = await response.json();
           return (data.items || []).map(video => {
@@ -399,7 +399,7 @@ export default {
           const endpoint = "https://youtube.googleapis.com/youtube/v3/search?part=snippet&type=video&videoCategoryId=10&order=date&maxResults=50&regionCode=" +
             country.toUpperCase() + "&publishedAfter=" + encodeURIComponent(publishedAfter) + "&q=" +
             encodeURIComponent("official music video") + "&key=" + encodeURIComponent(env.YOUTUBE_API_KEY);
-          const response = await get(endpoint, "application/json", 300);
+          const response = await get(endpoint, "application/json", 60);
           if (!response.ok) return [];
           const data = await response.json();
           return (data.items || []).filter(video => video.id?.videoId).map(video => {
@@ -542,8 +542,8 @@ export default {
           appleFeed("new-releases", 50, "songs"),
           appleFeed("new-releases", 50, "albums"),
           spotifyChart(),
-          get("https://api.deezer.com/chart/0/tracks?limit=50", "application/json", 300).then(async response => response.ok ? ((await response.json()).data || []).map(mapDeezer) : []),
-          get("https://api.deezer.com/editorial/0/releases?limit=50", "application/json", 300).then(async response => response.ok ? ((await response.json()).data || []).map(mapDeezer) : []),
+          get("https://api.deezer.com/chart/0/tracks?limit=50", "application/json", 60).then(async response => response.ok ? ((await response.json()).data || []).map(mapDeezer) : []),
+          get("https://api.deezer.com/editorial/0/releases?limit=50", "application/json", 60).then(async response => response.ok ? ((await response.json()).data || []).map(mapDeezer) : []),
           youtubeChart(),
           youtubeApiChart()
         ]);
@@ -559,7 +559,7 @@ export default {
         // Independent catalogue fallbacks: charted albums are filtered by their actual release date.
         const [appleTopAlbums, deezerChartAlbums] = await Promise.all([
           appleFeed("most-played", 100, "albums").catch(() => []),
-          get("https://api.deezer.com/chart/0/albums?limit=50", "application/json", 300)
+          get("https://api.deezer.com/chart/0/albums?limit=50", "application/json", 60)
             .then(async response => response.ok ? ((await response.json()).data || []).map(mapDeezer) : [])
             .catch(() => [])
         ]);
@@ -922,7 +922,7 @@ export class AstroTuneLiveCharts {
       const changed = previous !== serialized;
       if (changed) {
         await this.state.storage.put("snapshot", serialized);
-        const frame = "event: charts\\ndata: " + serialized + "\\n\\n";
+        const frame = "event: charts\ndata: " + serialized + "\n\n";
         const encoder = new TextEncoder();
         for (const client of this.clients) {
           try { client.enqueue(encoder.encode(frame)); }
@@ -938,9 +938,9 @@ export class AstroTuneLiveCharts {
         start: async controller => {
           client = controller;
           this.clients.add(controller);
-          controller.enqueue(encoder.encode(": connected\\n\\n"));
+          controller.enqueue(encoder.encode(": connected\n\n"));
           const snapshot = await this.state.storage.get("snapshot");
-          if (snapshot) controller.enqueue(encoder.encode("event: charts\\ndata: " + snapshot + "\\n\\n"));
+          if (snapshot) controller.enqueue(encoder.encode("event: charts\ndata: " + snapshot + "\n\n"));
         },
         cancel: () => { if (client) this.clients.delete(client); }
       });
