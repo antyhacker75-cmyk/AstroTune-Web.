@@ -368,7 +368,24 @@ export default {
           } catch { return []; }
         }));
         const appleAlbumTracks = albumTrackGroups.flat();
-        const deezerTrackGroups = await Promise.all(deezerAlbums.slice(0, 20).map(async album => {
+        // Chart album feeds can omit release dates; hydrate them from Deezer album metadata.
+        const deezerChartAlbumDetails = await Promise.all(deezerChartAlbums.slice(0, 30).map(async album => {
+          const albumId = String(album.id || "").match(/\d+/)?.[0];
+          if (!albumId) return null;
+          try {
+            const response = await get("https://api.deezer.com/album/" + albumId, "application/json", 21600);
+            if (!response.ok) return null;
+            const detail = await response.json();
+            if (!detail?.id || detail.error) return null;
+            return { id: String(detail.id), title: detail.title || album.title,
+              artist: detail.artist?.name || album.artist,
+              image: detail.cover_xl || detail.cover_big || album.image || "",
+              url: detail.link || album.url, releaseDate: detail.release_date || "",
+              source: "Deezer album catalogue" };
+          } catch { return null; }
+        }));
+        const deezerVerifiedChartAlbums = deezerChartAlbumDetails.filter(Boolean);
+        const deezerTrackGroups = await Promise.all(merge(deezerAlbums, deezerVerifiedChartAlbums).slice(0, 30).map(async album => {
           const albumId = String(album.id || "").match(/\d+/)?.[0];
           if (!albumId) return [];
           try {
@@ -387,8 +404,8 @@ export default {
         const today = new Date(), weekAgo = new Date(today.getTime() - 7 * 86400000), monthAgo = new Date(today.getTime() - 30 * 86400000);
         const mbWeek = await recentAlbums(weekAgo, today), mbMonth = await recentAlbums(monthAgo, today);
         const primaryNewSongs = merge(appleNewSongs, appleAlbumTracks, deezerNewTracks);
-        const primaryWeekAlbums = merge(appleAlbums.slice(0, 20), deezerAlbums, mbWeek);
-        const primaryRecentAlbums = merge(appleAlbums.slice(20), mbMonth, deezerAlbums);
+        const primaryWeekAlbums = merge(appleAlbums.slice(0, 20), deezerAlbums, deezerVerifiedChartAlbums, mbWeek);
+        const primaryRecentAlbums = merge(appleAlbums.slice(20), mbMonth, deezerAlbums, deezerVerifiedChartAlbums);
         // Use Spotify catalogue and recent YouTube music uploads to fill gaps when release feeds are sparse.
         const needsTrackFallback = primaryNewSongs.length < 10;
         const needsAlbumFallback = primaryWeekAlbums.length < 10 || primaryRecentAlbums.length < 10;
@@ -423,12 +440,14 @@ export default {
           appleAlbums,
           deezerAlbums.filter(item => !item.releaseDate || inReleaseWindow(item, 7)),
           appleTopAlbums.filter(item => inReleaseWindow(item, 7)),
+          deezerVerifiedChartAlbums.filter(item => inReleaseWindow(item, 7)),
           deezerChartAlbums.filter(item => inReleaseWindow(item, 7)),
           mbWeek,
           spotifyWeekAlbums
         ).slice(0, 20);
         const recentReleases = merge(appleAlbums.slice(20), appleAlbums.slice(0, 20),
-          deezerAlbums.filter(item => !item.releaseDate || inReleaseWindow(item, 30)), mbMonth, spotifyMonthAlbums).slice(0, 20);
+          deezerAlbums.filter(item => !item.releaseDate || inReleaseWindow(item, 30)),
+          deezerVerifiedChartAlbums.filter(item => inReleaseWindow(item, 30)), mbMonth, spotifyMonthAlbums).slice(0, 20);
         const [mostArt, newArt, weekArt, recentArt] = await Promise.all([
           Promise.all(mostPlayed.map(item => artwork(item, "track"))),
           Promise.all(bestNewSongs.map(item => artwork(item, "track"))),
@@ -464,6 +483,7 @@ export default {
             deezerChartTracks: deezerTracks.length,
             deezerNewAlbums: deezerAlbums.length,
             deezerChartAlbums: deezerChartAlbums.length,
+            deezerVerifiedChartAlbums: deezerVerifiedChartAlbums.length,
             deezerAlbumTracks: deezerNewTracks.length,
             spotifyChart: spotify.length,
             spotifyRecentTracks: spotifyRecentTracks.length,
