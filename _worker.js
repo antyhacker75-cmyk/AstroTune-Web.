@@ -159,12 +159,15 @@ export default {
         const token = await getSpotifyToken();
         if (!token) return [];
         try {
-          const response = await fetch("https://api.spotify.com/v1/search?type=" + kind + "&limit=50&market=" + country.toUpperCase() + "&q=" + encodeURIComponent("year:" + (new Date().getFullYear() - 1) + "-" + new Date().getFullYear()), {
+          const years = [new Date().getFullYear(), new Date().getFullYear() - 1];
+          const responses = await Promise.all(years.map(year => fetch("https://api.spotify.com/v1/search?type=" + kind + "&limit=50&market=" + country.toUpperCase() + "&q=" + encodeURIComponent("year:" + year), {
             headers: { Authorization: "Bearer " + token, Accept: "application/json" },
             cf: { cacheTtl: 21600, cacheEverything: true }
-          });
-          if (!response.ok) return [];
-          const data = await response.json();
+          })));
+          const payloads = await Promise.all(responses.map(async response => response.ok ? response.json() : null));
+          const data = kind === "album"
+            ? { albums: { items: payloads.flatMap(value => value?.albums?.items || []) } }
+            : { tracks: { items: payloads.flatMap(value => value?.tracks?.items || []) } };
           if (kind === "album") return (data.albums?.items || []).map(album => ({
             id: album.id, title: album.name || "Untitled album",
             artist: (album.artists || []).map(value => value.name).join(", ") || "Unknown artist",
@@ -298,8 +301,8 @@ export default {
         }
         const spotifyImage = await spotifyCatalogSearch(item, kind);
         if (spotifyImage) { item.image = spotifyImage; item.artworkProvider = "Spotify"; return item; }
-        const youtubeImage = kind === "track" ? await youtubeArtwork(item) : "";
-        if (youtubeImage) { item.image = youtubeImage; item.artworkProvider = "YouTube"; return item; }
+        // Never use video thumbnails as music cover art: lyric, dance and unrelated uploads
+        // frequently return black or misleading thumbnails.
         try {
           const kindPath = kind === "album" ? "album" : "track";
           const response = await artworkFetch("https://api.deezer.com/search/" + kindPath + "?q=" + encodeURIComponent(term) + "&limit=15");
@@ -339,7 +342,7 @@ export default {
         const youtubeApi = value(7);
         // Apple publishes new albums more consistently than a separate new-songs feed.
         // Expand a handful of those albums into their track listings using the public iTunes lookup endpoint.
-        const albumTrackGroups = await Promise.all(appleAlbums.slice(0, 5).map(async album => {
+        const albumTrackGroups = await Promise.all(appleAlbums.slice(0, 20).map(async album => {
           const appleId = String(album.id || "").match(/(\\d{6,})/)?.[1];
           if (!appleId) return [];
           try {
@@ -358,7 +361,7 @@ export default {
           } catch { return []; }
         }));
         const appleAlbumTracks = albumTrackGroups.flat();
-        const deezerTrackGroups = await Promise.all(deezerAlbums.slice(0, 5).map(async album => {
+        const deezerTrackGroups = await Promise.all(deezerAlbums.slice(0, 20).map(async album => {
           const albumId = String(album.id || "").match(/\\d+/)?.[0];
           if (!albumId) return [];
           try {
@@ -400,10 +403,13 @@ export default {
           const timestamp = Date.parse(item.releaseDate || "");
           return Number.isFinite(timestamp) && timestamp <= Date.now() && timestamp >= Date.now() - days * 86400000;
         };
-        const newThisWeek = merge(appleAlbums, deezerAlbums, mbWeek, spotifyWeekAlbums)
-          .filter(item => inReleaseWindow(item, 7)).slice(0, 20);
-        const recentReleases = merge(appleAlbums, deezerAlbums, mbMonth, spotifyMonthAlbums)
-          .filter(item => inReleaseWindow(item, 30)).slice(0, 20);
+        // Apple and Deezer "new releases" feeds are already curated release feeds.
+        // Keep their feed ordering instead of dropping everything when a provider omits or
+        // delays its releaseDate metadata. Apply date windows to catalogue/search fallbacks.
+        const newThisWeek = merge(appleAlbums, deezerAlbums.filter(item => !item.releaseDate || inReleaseWindow(item, 7)),
+          mbWeek, spotifyWeekAlbums).slice(0, 20);
+        const recentReleases = merge(appleAlbums.slice(20), appleAlbums.slice(0, 20),
+          deezerAlbums.filter(item => !item.releaseDate || inReleaseWindow(item, 30)), mbMonth, spotifyMonthAlbums).slice(0, 20);
         const [mostArt, newArt, weekArt, recentArt] = await Promise.all([
           Promise.all(mostPlayed.map(item => artwork(item, "track"))),
           Promise.all(bestNewSongs.map(item => artwork(item, "track"))),
