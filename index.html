@@ -225,7 +225,7 @@ async function loadMusicCharts(force=false){
   musicLoadInProgress=true;
   const status=document.getElementById('chart-updated');
   try{
-    const cacheBucket=Math.floor(Date.now()/300000);
+    const cacheBucket=Math.floor(Date.now()/60000);
     const response=await fetch('/_site/music/charts?refresh='+cacheBucket,{headers:{Accept:'application/json'},cache:'no-store'});
     if(!response.ok)throw new Error('Music charts unavailable');
     const data=await response.json();
@@ -297,7 +297,7 @@ async function loadMusicCharts(force=false){
 }
 document.getElementById('year').textContent=new Date().getFullYear();
 loadMusicCharts(true);
-setInterval(()=>loadMusicCharts(true),5*60*1000);
+setInterval(()=>loadMusicCharts(true),60*1000);
 window.addEventListener('focus',()=>loadMusicCharts(false));
 window.addEventListener('pageshow',()=>loadMusicCharts(false));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadMusicCharts(false);});
