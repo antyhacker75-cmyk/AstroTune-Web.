@@ -58,7 +58,7 @@ export default {
         if (!token) return "";
         try {
           const type = kind === "album" ? "album" : "track";
-          const query = "track:" + item.title + " artist:" + item.artist;
+          const query = (kind === "album" ? "album:" : "track:") + item.title + " artist:" + item.artist;
           const response = await fetch("https://api.spotify.com/v1/search?type=" + type + "&limit=5&market=" + country.toUpperCase() + "&q=" + encodeURIComponent(query), {
             headers: { Authorization: "Bearer " + token, Accept: "application/json" },
             cf: { cacheTtl: 86400, cacheEverything: true }
@@ -193,6 +193,29 @@ export default {
           return { items, available: true, url: chartUrl };
         } catch { return { items: [], available: false, url: chartUrl }; }
       };
+      const youtubeApiChart = async () => {
+        if (!env.YOUTUBE_API_KEY) return [];
+        try {
+          const endpoint = "https://youtube.googleapis.com/youtube/v3/videos?part=snippet,statistics&chart=mostPopular&regionCode=" +
+            country.toUpperCase() + "&videoCategoryId=10&maxResults=50&key=" + encodeURIComponent(env.YOUTUBE_API_KEY);
+          const response = await get(endpoint, "application/json", 1800);
+          if (!response.ok) return [];
+          const data = await response.json();
+          return (data.items || []).map(video => {
+            const snippet = video.snippet || {};
+            const thumbs = snippet.thumbnails || {};
+            const image = thumbs.maxres?.url || thumbs.high?.url || thumbs.medium?.url || "";
+            return {
+              id: video.id,
+              title: snippet.title || "Untitled video",
+              artist: snippet.channelTitle || "Unknown channel",
+              image,
+              url: "https://www.youtube.com/watch?v=" + video.id,
+              source: "YouTube popular music videos"
+            };
+          }).filter(item => item.title && item.artist);
+        } catch { return []; }
+      };
       const recentAlbums = async (from, to, limit = 100) => {
         const date = value => value.toISOString().slice(0, 10);
         const query = "firstreleasedate:[" + date(from) + " TO " + date(to) + "] AND primarytype:album";
@@ -265,12 +288,14 @@ export default {
           spotifyChart(),
           get("https://api.deezer.com/chart/0/tracks?limit=50", "application/json", 1800).then(async response => response.ok ? ((await response.json()).data || []).map(mapDeezer) : []),
           get("https://api.deezer.com/editorial/0/releases?limit=50", "application/json", 1800).then(async response => response.ok ? ((await response.json()).data || []).map(mapDeezer) : []),
-          youtubeChart()
+          youtubeChart(),
+          youtubeApiChart()
         ]);
         const value = (index, fallback = []) => results[index].status === "fulfilled" ? results[index].value : fallback;
         const appleMost = value(0), appleNewSongs = value(1), appleAlbums = value(2);
         const spotify = value(3), deezerTracks = value(4), deezerAlbums = value(5);
         const youtube = value(6, { items: [], available: false, url: "https://charts.youtube.com/charts/TopSongs/" + country + "/weekly" });
+        const youtubeApi = value(7);
         // Apple publishes new albums more consistently than a separate new-songs feed.
         // Expand a handful of those albums into their track listings using the public iTunes lookup endpoint.
         const albumTrackGroups = await Promise.all(appleAlbums.slice(0, 5).map(async album => {
@@ -311,7 +336,7 @@ export default {
         const today = new Date(), weekAgo = new Date(today.getTime() - 7 * 86400000), monthAgo = new Date(today.getTime() - 30 * 86400000);
         const mbWeek = await recentAlbums(weekAgo, today), mbMonth = await recentAlbums(monthAgo, today);
         const lastfm = await lastFmTracks();
-        const mostPlayed = merge(appleMost, lastfm, youtube.items, spotify, deezerTracks).slice(0, 30);
+        const mostPlayed = merge(appleMost, lastfm, youtube.items, youtubeApi, spotify, deezerTracks).slice(0, 30);
         const bestNewSongs = merge(appleNewSongs, appleAlbumTracks, deezerNewTracks).slice(0, 20);
         const newThisWeek = merge(appleAlbums.slice(0, 20), deezerAlbums, mbWeek).slice(0, 20);
         const recentReleases = merge(appleAlbums.slice(20), mbMonth, deezerAlbums).slice(0, 20);
@@ -327,6 +352,7 @@ export default {
           source: "Apple Music + Last.fm + Spotify + YouTube Music Charts + Deezer + MusicBrainz",
           youtubeChartsUrl: youtube.url,
           youtubeChartImported: youtube.items.length > 0,
+          youtubeApiVideos: youtubeApi.length,
           configuredKeys: {
             lastfm: Boolean(env.LASTFM_API_KEY),
             spotify: Boolean(env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET),
@@ -335,7 +361,7 @@ export default {
           providers: {
             apple: appleMost.length + appleNewSongs.length + appleAlbums.length > 0,
             spotify: spotify.length > 0 || Boolean(env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET),
-            youtube: youtube.items.length > 0 || Boolean(env.YOUTUBE_API_KEY),
+            youtube: youtube.items.length > 0 || youtubeApi.length > 0,
             lastfm: lastfm.length > 0,
             deezer: deezerTracks.length + deezerAlbums.length > 0,
             musicbrainz: mbWeek.length + mbMonth.length > 0
