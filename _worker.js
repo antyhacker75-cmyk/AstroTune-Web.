@@ -7,23 +7,32 @@ export default {
         return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
       }
       try {
-        const base = "https://rss.applemarketingtools.com/api/v2/ph/music/most-played/10";
-        const [songsResponse, albumsResponse] = await Promise.all([
-          fetch(base + "/songs.json", { cf: { cacheTtl: 900, cacheEverything: true } }),
-          fetch(base + "/albums.json", { cf: { cacheTtl: 900, cacheEverything: true } })
-        ]);
-        if (!songsResponse.ok || !albumsResponse.ok) throw new Error("Music chart unavailable");
-        const [songsData, albumsData] = await Promise.all([songsResponse.json(), albumsResponse.json()]);
+        const hosts = ["https://rss.marketingtools.apple.com", "https://rss.applemarketingtools.com"];
+        const getFeed = async type => {
+          let lastStatus = 0;
+          for (const host of hosts) {
+            try {
+              const response = await fetch(host + "/api/v2/ph/music/most-played/10/" + type + ".json", {
+                headers: { Accept: "application/json", "User-Agent": "AstroTune-Web/1.0" },
+                cf: { cacheTtl: 900, cacheEverything: true }
+              });
+              if (response.ok) return await response.json();
+              lastStatus = response.status;
+            } catch {}
+          }
+          throw new Error("Apple chart feed failed: " + type + " (" + lastStatus + ")");
+        };
+        const [songsData, albumsData] = await Promise.all([getFeed("songs"), getFeed("albums")]);
         const normalize = item => ({
           id: item.id || item.url || item.name,
           title: item.name || item.title || "Untitled",
           artist: item.artistName || "Unknown artist",
-          album: item.albumName || item.name || "Album",
-          image: item.artworkUrl100 ? item.artworkUrl100.replace("100x100", "600x600") : "",
+          image: item.artworkUrl100 ? item.artworkUrl100.replace(/\\d+x\\d+bb\\.jpg/i, "600x600bb.jpg") : "",
           url: item.url || ""
         });
         const songs = (songsData.feed?.results || []).map(normalize);
         const albums = (albumsData.feed?.results || []).map(normalize);
+        if (!songs.length || !albums.length) throw new Error("Apple chart feed returned empty results");
         const seen = new Set();
         const artists = songs.filter(song => {
           const key = song.artist.toLowerCase();
@@ -31,11 +40,14 @@ export default {
           seen.add(key);
           return true;
         }).map(song => ({ name: song.artist, image: song.image, url: song.url }));
-        return Response.json({ songs, albums, artists }, {
+        return Response.json({ songs, albums, artists, source: "Apple Music Philippines charts" }, {
           headers: { "Cache-Control": "public, max-age=900", "Access-Control-Allow-Origin": "*" }
         });
-      } catch {
-        return Response.json({ error: "music_charts_unavailable" }, { status: 502 });
+      } catch (error) {
+        return Response.json({
+          error: "music_charts_unavailable",
+          message: String(error?.message || "Apple Music chart request failed")
+        }, { status: 502, headers: { "Cache-Control": "no-store" } });
       }
     }
 
