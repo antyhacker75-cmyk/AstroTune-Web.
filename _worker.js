@@ -90,9 +90,15 @@ export default {
             if (texts.length < 2) continue;
             const title = texts[0], artist = texts[1];
             if (title.length > 120 || artist.length > 120) continue;
-            const video = links.find(link => /youtube\\.com\\/watch|youtu\\.be/i.test(link[1]));
+            const video = links.find(link => link[1].includes("youtube.com/watch") || link[1].includes("youtu.be/"));
             const videoUrl = video ? (video[1].startsWith("http") ? video[1] : "https://www.youtube.com" + video[1]) : "";
-            const videoId = videoUrl.match(/[?&]v=([A-Za-z0-9_-]{6,})/)?.[1] || videoUrl.match(/youtu\\.be\\/([A-Za-z0-9_-]{6,})/)?.[1] || "";
+            let videoId = "";
+            if (videoUrl) {
+              try {
+                const parsedVideo = new URL(videoUrl);
+                videoId = parsedVideo.searchParams.get("v") || parsedVideo.pathname.split("/").filter(Boolean).pop() || "";
+              } catch {}
+            }
             items.push({
               id: videoUrl || title + "-" + artist, title, artist,
               image: videoId ? "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg" : "",
