@@ -4,52 +4,76 @@ export default {
 
     if (url.pathname === "/_site/music/charts") {
       if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
+      const jsonFetch = async (path) => {
+        const response = await fetch("https://api.deezer.com" + path, {
+          headers: { Accept: "application/json", "User-Agent": "AstroTune-Web/1.0" },
+          cf: { cacheTtl: 1800, cacheEverything: true }
+        });
+        if (!response.ok) throw new Error("Deezer request failed (" + response.status + ")");
+        const data = await response.json();
+        if (data.error) throw new Error("Deezer API: " + (data.error.message || "request failed"));
+        return data;
+      };
+      const trackItem = (item, album) => ({
+        id: String(item.id || item.link || item.title),
+        title: item.title || item.title_short || "Untitled",
+        artist: item.artist?.name || album?.artist?.name || "Unknown artist",
+        image: item.album?.cover_xl || item.album?.cover_big || album?.cover_xl || album?.cover_big || "",
+        url: item.link || album?.link || "",
+        releaseDate: album?.release_date || ""
+      });
+      const albumItem = (item) => ({
+        id: String(item.id || item.link || item.title),
+        title: item.title || "Untitled album",
+        artist: item.artist?.name || "Unknown artist",
+        image: item.cover_xl || item.cover_big || item.cover_medium || "",
+        url: item.link || "",
+        releaseDate: item.release_date || ""
+      });
       try {
-        const country = String(request.cf?.country || "US").toLowerCase().replace(/[^a-z]/g, "").slice(0, 2) || "us";
-        const hosts = ["https://rss.marketingtools.apple.com", "https://rss.applemarketingtools.com"];
-        const getFeed = async (feed, limit, type) => {
-          let lastStatus = 0;
-          for (const host of hosts) {
-            try {
-              const response = await fetch(host + "/api/v2/" + country + "/music/" + feed + "/" + limit + "/" + type + ".json", {
-                headers: { Accept: "application/json", "User-Agent": "AstroTune-Web/1.0" },
-                cf: { cacheTtl: 900, cacheEverything: true }
-              });
-              if (response.ok) {
-                const json = await response.json();
-                return (json.feed?.results || []).map(item => ({
-                  id: item.id || item.url || item.name,
-                  title: item.name || item.title || "Untitled",
-                  artist: item.artistName || "Unknown artist",
-                  image: item.artworkUrl100 ? item.artworkUrl100.replace(/\d+x\d+bb\.jpg/i, "600x600bb.jpg") : "",
-                  url: item.url || "",
-                  releaseDate: item.releaseDate || ""
-                }));
-              }
-              lastStatus = response.status;
-            } catch {}
-          }
-          throw new Error("Apple feed failed: " + feed + "/" + type + " (" + lastStatus + ")");
-        };
-        const [mostPlayed, bestNewFeed, newAlbums] = await Promise.all([
-          getFeed("most-played", 10, "songs"),
-          getFeed("new-releases", 10, "songs").catch(() => []),
-          getFeed("new-releases", 50, "albums").catch(() => [])
+        const [trackChart, editorial] = await Promise.all([
+          jsonFetch("/chart/0/tracks?limit=25"),
+          jsonFetch("/editorial/0/releases?limit=30").catch(() => ({ data: [] }))
         ]);
-        if (!mostPlayed.length) throw new Error("Apple most-played feed returned no songs");
-        // Keep each section tied to its own Apple Music feed.
-        // Never reuse chart songs as fake new songs or album releases.
-        const bestNewSongs = bestNewFeed;
-        const newThisWeek = newAlbums.slice(0, 10);
-        const recentReleases = newAlbums.slice(10, 25);
+        const mostPlayed = (trackChart.data || []).map(item => trackItem(item)).filter(item => item.title);
+        const releases = (editorial.data || []).map(albumItem).filter(item => item.title);
+        // Build the new-song row from tracks belonging to editorial release albums.
+        // Each album is fetched separately so this row is not a copy of the chart.
+        const releaseAlbums = (editorial.data || []).slice(0, 8);
+        const releaseTrackLists = await Promise.all(releaseAlbums.map(async album => {
+          try {
+            const tracks = await jsonFetch("/album/" + encodeURIComponent(album.id) + "/tracks?limit=10");
+            return (tracks.data || []).map(track => trackItem(track, album));
+          } catch {
+            return [];
+          }
+        }));
+        const seenTracks = new Set();
+        const bestNewSongs = releaseTrackLists.flat().filter(track => {
+          const key = (track.title + "|" + track.artist).toLowerCase();
+          if (seenTracks.has(key)) return false;
+          seenTracks.add(key);
+          return true;
+        }).slice(0, 10);
+        if (!mostPlayed.length) throw new Error("Deezer returned no chart tracks");
         return Response.json({
-          country: country.toUpperCase(), mostPlayed, bestNewSongs,
-          newThisWeek, recentReleases, source: "Apple Music RSS"
-        }, { headers: { "Cache-Control": "public, max-age=900", "Access-Control-Allow-Origin": "*" } });
+          country: "Global",
+          mostPlayed,
+          bestNewSongs,
+          newThisWeek: releases.slice(0, 10),
+          recentReleases: releases.slice(10, 25),
+          source: "Deezer public charts",
+          sectionSources: {
+            mostPlayed: "Deezer Global Chart",
+            bestNewSongs: "Tracks from Deezer editorial releases",
+            newThisWeek: "Deezer editorial releases",
+            recentReleases: "Deezer editorial releases"
+          }
+        }, { headers: { "Cache-Control": "public, max-age=1800", "Access-Control-Allow-Origin": "*" } });
       } catch (error) {
         return Response.json({
           error: "music_charts_unavailable",
-          message: String(error?.message || "Apple Music feed request failed")
+          message: String(error?.message || "Deezer music data unavailable")
         }, { status: 502, headers: { "Cache-Control": "no-store" } });
       }
     }
