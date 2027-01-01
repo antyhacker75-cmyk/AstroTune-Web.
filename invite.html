@@ -63,6 +63,18 @@
       .artist,.progress-time,.members,.members-heading,.muted,.label,.notice{color:#6E6E73}
       .error{color:#B42318}
     }
+
+/* Liquid Glass treatment for the invite card and its inner listening panel. */
+main{background:linear-gradient(145deg,rgba(38,38,44,.72),rgba(15,15,19,.62));border-color:rgba(255,255,255,.14);-webkit-backdrop-filter:saturate(185%) blur(28px);backdrop-filter:saturate(185%) blur(28px);box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 22px 64px rgba(0,0,0,.30)}
+.panel{background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.025));border-color:rgba(255,255,255,.12);-webkit-backdrop-filter:saturate(170%) blur(20px);backdrop-filter:saturate(170%) blur(20px);box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.pill,.member-chip{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.14);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+button,.download{box-shadow:0 8px 24px rgba(0,0,0,.16)}
+@media(prefers-color-scheme:light){
+main{background:linear-gradient(145deg,rgba(255,255,255,.86),rgba(245,245,250,.78));border-color:rgba(60,60,67,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 22px 60px rgba(0,0,0,.09)}
+.panel{background:linear-gradient(145deg,rgba(255,255,255,.82),rgba(242,242,247,.72));border-color:rgba(60,60,67,.12)}
+.pill,.member-chip{background:rgba(255,255,255,.68);border-color:rgba(60,60,67,.12)}
+}
+@media(prefers-reduced-transparency:reduce){main,.panel,.pill,.member-chip{-webkit-backdrop-filter:none;backdrop-filter:none}main{background:#0D0D0F}.panel{background:#111114}}
 </style>
 </head>
 <body>
