@@ -395,9 +395,16 @@ export default {
         const spotifyWeekAlbums = spotifyRecentAlbums.filter(item => releasedWithin(item, 7));
         const spotifyMonthAlbums = spotifyRecentAlbums.filter(item => releasedWithin(item, 30));
         const mostPlayed = mergeInterleaved(appleMost, youtubeApi, youtube.items, spotify, deezerTracks).slice(0, 30);
-        const bestNewSongs = merge(primaryNewSongs, spotifyNewTracks, youtubeRecentTracks).slice(0, 20);
-        const newThisWeek = merge(primaryWeekAlbums, spotifyWeekAlbums).slice(0, 20);
-        const recentReleases = merge(primaryRecentAlbums, spotifyMonthAlbums).slice(0, 20);
+        const bestNewSongs = merge(primaryNewSongs, spotifyNewTracks).slice(0, 20);
+        // Keep release sections date-accurate; never use general YouTube uploads as song releases.
+        const inReleaseWindow = (item, days) => {
+          const timestamp = Date.parse(item.releaseDate || "");
+          return Number.isFinite(timestamp) && timestamp <= Date.now() && timestamp >= Date.now() - days * 86400000;
+        };
+        const newThisWeek = merge(appleAlbums, deezerAlbums, mbWeek, spotifyWeekAlbums)
+          .filter(item => inReleaseWindow(item, 7)).slice(0, 20);
+        const recentReleases = merge(appleAlbums, deezerAlbums, mbMonth, spotifyMonthAlbums)
+          .filter(item => inReleaseWindow(item, 30)).slice(0, 20);
         const [mostArt, newArt, weekArt, recentArt] = await Promise.all([
           Promise.all(mostPlayed.map(item => artwork(item, "track"))),
           Promise.all(bestNewSongs.map(item => artwork(item, "track"))),
@@ -420,7 +427,7 @@ export default {
           },
           sectionSources: {
             mostPlayed: "Apple Music, YouTube Music, Spotify and Deezer",
-            bestNewSongs: "Apple Music and Deezer new-release tracklists, with Spotify and recent YouTube uploads as fallback",
+            bestNewSongs: "Apple Music and Deezer new-release tracklists, with Spotify recent releases as fallback",
             newThisWeek: "Apple Music, Deezer and MusicBrainz, with Spotify catalogue fallback",
             recentReleases: "Apple Music, Deezer and MusicBrainz, with Spotify catalogue fallback"
           }
