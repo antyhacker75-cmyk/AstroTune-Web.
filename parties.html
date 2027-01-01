@@ -107,7 +107,7 @@ function normalizeParty(raw) {
     duration,
     progress,
     isPlaying: Boolean(playback.isPlaying ?? raw?.isPlaying),
-    updatedAtMs: Number(raw?.serverMs ?? playback.serverMs ?? raw?.updatedAtMs) || Date.now()
+    updatedAtMs: Number(playback.effectivePositionMs != null ? (raw?.serverMs ?? playback.serverMs) : (playback.updatedAtMs ?? raw?.updatedAtMs ?? raw?.serverMs)) || Date.now()
   };
 }
 
