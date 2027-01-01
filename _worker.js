@@ -932,17 +932,24 @@ export class AstroTuneLiveCharts {
       return Response.json({ ok: true, changed });
     }
     if (url.pathname === "/events" && request.method === "GET") {
-      let client;
+      let client, heartbeat;
       const encoder = new TextEncoder();
       const stream = new ReadableStream({
         start: async controller => {
           client = controller;
           this.clients.add(controller);
           controller.enqueue(encoder.encode(": connected\n\n"));
+          heartbeat = setInterval(() => {
+            try { controller.enqueue(encoder.encode(": keep-alive\n\n")); }
+            catch { clearInterval(heartbeat); this.clients.delete(controller); }
+          }, 20000);
           const snapshot = await this.state.storage.get("snapshot");
           if (snapshot) controller.enqueue(encoder.encode("event: charts\ndata: " + snapshot + "\n\n"));
         },
-        cancel: () => { if (client) this.clients.delete(client); }
+        cancel: () => {
+          if (heartbeat) clearInterval(heartbeat);
+          if (client) this.clients.delete(client);
+        }
       });
       return new Response(stream, {
         headers: {
