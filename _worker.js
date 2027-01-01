@@ -90,10 +90,13 @@ export default {
             if (texts.length < 2) continue;
             const title = texts[0], artist = texts[1];
             if (title.length > 120 || artist.length > 120) continue;
-            const video = links.find(link => /youtube\.com\/watch|youtu\.be/i.test(link[1]));
+            const video = links.find(link => /youtube\\.com\\/watch|youtu\\.be/i.test(link[1]));
+            const videoUrl = video ? (video[1].startsWith("http") ? video[1] : "https://www.youtube.com" + video[1]) : "";
+            const videoId = videoUrl.match(/[?&]v=([A-Za-z0-9_-]{6,})/)?.[1] || videoUrl.match(/youtu\\.be\\/([A-Za-z0-9_-]{6,})/)?.[1] || "";
             items.push({
-              id: video?.[1] || title + "-" + artist, title, artist, image: "",
-              url: video ? (video[1].startsWith("http") ? video[1] : "https://www.youtube.com" + video[1]) : chartUrl,
+              id: videoUrl || title + "-" + artist, title, artist,
+              image: videoId ? "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg" : "",
+              url: videoUrl || chartUrl,
               source: "YouTube Music Charts"
             });
             if (items.length >= 50) break;
