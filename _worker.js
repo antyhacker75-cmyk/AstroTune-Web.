@@ -9,67 +9,106 @@ export default {
         .replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
         .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
         .replace(/\s+/g, " ").trim();
-
+      const normalize = value => cleanText(value).toLowerCase()
+        .replace(/\(feat\.?[^)]*\)|\[feat\.?[^\]]*\]/g, "")
+        .replace(/[^a-z0-9]+/g, " ").trim();
       const cachedFetch = async (url, accept = "application/json", ttl = 21600) => fetch(url, {
         headers: { Accept: accept, "User-Agent": "AstroTune-Web/1.0 (music discovery)" },
         cf: { cacheTtl: ttl, cacheEverything: true }
       });
 
+      const coverArtArchive = async (type, id) => {
+        if (!id) return "";
+        try {
+          const response = await cachedFetch("https://coverartarchive.org/" + type + "/" + encodeURIComponent(id) + "/front-500", "image/avif,image/webp,image/*,*/*", 86400);
+          if (response.ok && response.headers.get("content-type")?.startsWith("image/")) return response.url;
+        } catch {}
+        return "";
+      };
+
       const resolveArtwork = async (item, kind) => {
         if (item.image) return item;
+        const wantedTitle = normalize(item.title);
+        const wantedArtist = normalize(item.artist);
         const term = [item.artist, item.title].filter(Boolean).join(" ");
-        if (!term) return item;
+        if (!wantedTitle || !wantedArtist) return item;
 
-        // 1) iTunes Search: keyless, high-quality store artwork.
+        // iTunes Search is public and keyless. Try PH, US and GB catalogues.
+        for (const country of ["ph", "us", "gb"]) {
+          try {
+            const entity = kind === "album" ? "album" : "song";
+            const endpoint = "https://itunes.apple.com/search?country=" + country + "&entity=" + entity + "&limit=15&term=" + encodeURIComponent(term);
+            const response = await cachedFetch(endpoint, "application/json", 86400);
+            if (!response.ok) continue;
+            const data = await response.json();
+            const results = data.results || [];
+            const titleOf = result => normalize(kind === "album" ? result.collectionName : result.trackName);
+            const artistOf = result => normalize(result.artistName);
+            const exact = results.find(result => titleOf(result) === wantedTitle && artistOf(result) === wantedArtist);
+            const titleMatch = results.find(result => titleOf(result) === wantedTitle);
+            const close = results.find(result => titleOf(result).includes(wantedTitle) || wantedTitle.includes(titleOf(result)));
+            const match = exact || titleMatch || close;
+            const art = match?.artworkUrl100 || match?.artworkUrl60 || "";
+            if (art) {
+              item.image = art.replace(/\d+x\d+bb\.(jpg|png)/i, "600x600bb.$1");
+              item.artworkProvider = "iTunes";
+              return item;
+            }
+          } catch {}
+        }
+
+        // Deezer's public search is an independent fallback catalogue.
         try {
-          const entity = kind === "album" ? "album" : "song";
-          const url = "https://itunes.apple.com/search?country=ph&entity=" + entity + "&limit=5&term=" + encodeURIComponent(term);
-          const response = await cachedFetch(url, "application/json", 86400);
+          const endpoint = "https://api.deezer.com/search/" + (kind === "album" ? "album" : "track") +
+            "?q=" + encodeURIComponent(term) + "&limit=15";
+          const response = await cachedFetch(endpoint, "application/json", 86400);
           if (response.ok) {
             const data = await response.json();
-            const wanted = item.title.toLowerCase();
-            const match = (data.results || []).find(result => {
-              const title = String(kind === "album" ? result.collectionName : result.trackName || "").toLowerCase();
-              return title === wanted;
-            }) || (data.results || [])[0];
-            const art = match?.artworkUrl100 || match?.artworkUrl60 || "";
-            if (art) item.image = art.replace(/\d+x\d+bb\.(jpg|png)/i, "600x600bb.$1");
+            const results = data.data || [];
+            const titleOf = result => normalize(result.title);
+            const artistOf = result => normalize(result.artist?.name);
+            const exact = results.find(result => titleOf(result) === wantedTitle && (!artistOf(result) || artistOf(result) === wantedArtist));
+            const match = exact || results.find(result => titleOf(result) === wantedTitle) ||
+              results.find(result => titleOf(result).includes(wantedTitle) || wantedTitle.includes(titleOf(result)));
+            const art = kind === "album"
+              ? (match?.cover_xl || match?.cover_big || match?.cover_medium || "")
+              : (match?.album?.cover_xl || match?.album?.cover_big || match?.album?.cover_medium || "");
+            if (art) {
+              item.image = art;
+              item.artworkProvider = "Deezer";
+              return item;
+            }
           }
         } catch {}
 
-        // 2) Deezer public search: second independent artwork catalogue.
-        if (!item.image) {
-          try {
-            const endpoint = kind === "album" ? "album" : "track";
-            const response = await cachedFetch("https://api.deezer.com/search/" + endpoint + "?q=" + encodeURIComponent(term) + "&limit=5", "application/json", 86400);
+        // MusicBrainz + Cover Art Archive for album releases and song recordings.
+        try {
+          if (kind === "album" && /^[0-9a-f-]{36}$/i.test(String(item.id || ""))) {
+            item.image = await coverArtArchive("release-group", item.id);
+            if (item.image) item.artworkProvider = "Cover Art Archive";
+          } else {
+            const query = 'recording:"' + item.title.replace(/["\\]/g, " ") + '" AND artist:"' + item.artist.replace(/["\\]/g, " ") + '"';
+            const endpoint = "https://musicbrainz.org/ws/2/recording/?fmt=json&limit=5&query=" + encodeURIComponent(query);
+            const response = await cachedFetch(endpoint, "application/json", 86400);
             if (response.ok) {
               const data = await response.json();
-              const results = data.data || [];
-              const wanted = item.title.toLowerCase();
-              const match = results.find(result => String(result.title || "").toLowerCase() === wanted) || results[0];
-              item.image = kind === "album"
-                ? (match?.cover_xl || match?.cover_big || match?.cover_medium || "")
-                : (match?.album?.cover_xl || match?.album?.cover_big || "");
+              const recordings = data.recordings || [];
+              const recording = recordings.find(entry => normalize(entry.title) === wantedTitle) || recordings[0];
+              const releases = recording?.releases || [];
+              for (const release of releases.slice(0, 3)) {
+                item.image = await coverArtArchive("release", release.id);
+                if (item.image) {
+                  item.artworkProvider = "Cover Art Archive";
+                  break;
+                }
+              }
             }
-          } catch {}
-        }
-
-        // 3) Cover Art Archive: use the MusicBrainz release-group ID when available.
-        if (!item.image && /^[0-9a-f-]{36}$/i.test(String(item.id || ""))) {
-          try {
-            const response = await cachedFetch("https://coverartarchive.org/release-group/" + item.id, "application/json", 86400);
-            if (response.ok) {
-              const data = await response.json();
-              const front = (data.images || []).find(image => image.front) || (data.images || [])[0];
-              item.image = front?.thumbnails?.large || front?.thumbnails?.["500"] || front?.image || "";
-            }
-          } catch {}
-        }
+          }
+        } catch {}
         return item;
       };
 
       try {
-        // Public Philippines Spotify chart page; no Spotify developer credentials.
         const chartResponse = await cachedFetch("https://kworb.net/spotify/country/ph_daily.html", "text/html", 1800);
         if (!chartResponse.ok) throw new Error("Philippines chart source returned " + chartResponse.status);
         const html = await chartResponse.text();
@@ -92,7 +131,7 @@ export default {
             url: trackId ? "https://open.spotify.com/track/" + trackId : (trackPath.startsWith("http") ? trackPath : "https://kworb.net" + trackPath),
             image: ""
           });
-          if (tracks.length >= 30) break;
+          if (tracks.length >= 100) break;
         }
         if (!tracks.length) throw new Error("Could not read tracks from the public Philippines chart page");
 
@@ -121,14 +160,15 @@ export default {
         const recentCatalog = await mbSearch(monthAgo, today).catch(() => []);
         const thisWeekCatalog = recentCatalog.filter(item => item.releaseDate >= dateOnly(weekAgo));
         const olderRecentCatalog = recentCatalog.filter(item => item.releaseDate < dateOnly(weekAgo));
-        const bestNewSongs = tracks.filter(track => track.days > 0 && track.days <= 14).slice(0, 10);
+        // Use low chart-tenure entries across the full 100-track chart, not only the top 30.
+        const bestNewSongs = tracks.filter(track => track.days > 0 && track.days <= 45)
+          .sort((a, b) => a.days - b.days).slice(0, 10);
 
-        // Resolve missing art through multiple independent public catalogues.
         const [chartedWithArt, newSongsWithArt, weeklyWithArt, recentWithArt] = await Promise.all([
-          Promise.all(tracks.slice(0, 15).map(item => resolveArtwork(item, "track"))),
+          Promise.all(tracks.slice(0, 10).map(item => resolveArtwork(item, "track"))),
           Promise.all(bestNewSongs.map(item => resolveArtwork(item, "track"))),
           Promise.all(thisWeekCatalog.slice(0, 10).map(item => resolveArtwork(item, "album"))),
-          Promise.all(olderRecentCatalog.slice(0, 15).map(item => resolveArtwork(item, "album")))
+          Promise.all(olderRecentCatalog.slice(0, 10).map(item => resolveArtwork(item, "album")))
         ]);
 
         return Response.json({
@@ -138,10 +178,10 @@ export default {
           newThisWeek: weeklyWithArt,
           recentReleases: recentWithArt,
           source: "Spotify Philippines chart + MusicBrainz + iTunes + Deezer + Cover Art Archive",
-          artworkProviders: ["iTunes Search", "Deezer", "Cover Art Archive"],
+          artworkProviders: ["iTunes Search (PH/US/GB)", "Deezer Search", "MusicBrainz + Cover Art Archive"],
           sectionSources: {
             mostPlayed: "Spotify Philippines daily chart via Kworb",
-            bestNewSongs: "New entries on the Spotify Philippines chart (first 14 chart days)",
+            bestNewSongs: "Recent chart entries with 45 or fewer chart days",
             newThisWeek: "MusicBrainz album releases from the last 7 days",
             recentReleases: "MusicBrainz album releases from the last 30 days"
           }
