@@ -173,8 +173,11 @@ function updateCard(el, p) {
   const newTrack = p.nowPlaying || 'Nothing playing';
   if (trackEl.innerText !== newTrack) trackEl.innerText = newTrack;
   
-  if (p.artwork) el.querySelector(`#art-${p.code}`).src = p.artwork;
-  
+  const artwork = p.artwork || (p.videoId ? 'https://i.ytimg.com/vi/' + encodeURIComponent(p.videoId) + '/hqdefault.jpg' : '');
+  const artEl = el.querySelector(`#art-${p.code}`);
+  const nextArtwork = artwork || 'https://ui-avatars.com/api/?name=Music&background=1f2937&color=818cf8';
+  if (artEl && artEl.src !== nextArtwork) artEl.src = nextArtwork;
+
   const duration = Number(p.duration) || 0;
   const baseProgress = Number(p.progress) || 0;
   const elapsed = p.isPlaying ? Math.max(0, Date.now() - (Number(p.updatedAtMs) || Date.now())) : 0;
