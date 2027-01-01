@@ -370,10 +370,25 @@ export default {
             // Search the public catalogue by album and verify the returned collection.
             const term = encodeURIComponent((album.artist || "") + " " + (album.title || ""));
             const response = await get("https://itunes.apple.com/search?country=" + country + "&entity=song&limit=50&term=" + term, "application/json", 21600);
-            if (!response.ok) return [];
+            if (!response.ok) {
+              releaseLookupDiagnostics.appleSearchHttpErrors.push(response.status);
+              return [];
+            }
             const data = await response.json();
-            return mapTracks(data.results);
-          } catch { return []; }
+            const results = data.results || [];
+            const tracks = mapTracks(results);
+            releaseLookupDiagnostics.appleSearchResults += results.length;
+            releaseLookupDiagnostics.appleMatchedTracks += tracks.length;
+            if (!tracks.length) releaseLookupDiagnostics.appleNoMatches++;
+            return tracks;
+          } catch {
+            releaseLookupDiagnostics.appleLookupErrors++;
+            return [];
+          }
+        };
+        const releaseLookupDiagnostics = {
+          appleSearchHttpErrors: [], appleSearchResults: 0, appleMatchedTracks: 0, appleNoMatches: 0, appleLookupErrors: 0,
+          deezerTrackHttpErrors: [], deezerTrackResults: 0, deezerTrackApiErrors: 0, deezerTrackFetchErrors: 0
         };
         // Expand only genuinely recent albums; avoid spending requests on old chart catalogue.
         const appleTrackAlbums = merge(appleAlbums, appleTopAlbums)
@@ -411,15 +426,26 @@ export default {
           if (!albumId) return [];
           try {
             const response = await get("https://api.deezer.com/album/" + albumId + "/tracks?limit=15", "application/json", 21600);
-            if (!response.ok) return [];
+            if (!response.ok) {
+              releaseLookupDiagnostics.deezerTrackHttpErrors.push(response.status);
+              return [];
+            }
             const data = await response.json();
+            if (data.error) {
+              releaseLookupDiagnostics.deezerTrackApiErrors++;
+              return [];
+            }
+            releaseLookupDiagnostics.deezerTrackResults += (data.data || []).length;
             return (data.data || []).map(track => ({
               id: String(track.id), title: track.title || "Untitled",
               artist: track.artist?.name || album.artist, image: album.image || "",
               url: track.link || album.url, releaseDate: album.releaseDate || "",
               source: "Deezer new album tracks"
             }));
-          } catch { return []; }
+          } catch {
+            releaseLookupDiagnostics.deezerTrackFetchErrors++;
+            return [];
+          }
         }));
         const deezerNewTracks = deezerTrackGroups.flat();
         const today = new Date(), weekAgo = new Date(today.getTime() - 7 * 86400000), monthAgo = new Date(today.getTime() - 30 * 86400000);
@@ -517,6 +543,7 @@ export default {
             appleTopAlbums: appleTopAlbums.length,
             appleAlbumTracks: appleAlbumTracks.length,
             appleTrackAlbums: appleTrackAlbums.length,
+            releaseLookup: releaseLookupDiagnostics,
             deezerChartTracks: deezerTracks.length,
             deezerNewAlbums: deezerAlbums.length,
             deezerChartAlbums: deezerChartAlbums.length,
