@@ -42,6 +42,19 @@ input::placeholder{color:#8E8E93!important}
 #grid .card [class~="bg-[#2C2C2E]"]{background:#D1D1D6!important}
 
 }
+
+/* Liquid Glass surfaces for the live parties page. */
+body>div>header{padding:16px 18px;border:1px solid rgba(255,255,255,.10);border-radius:22px;background:linear-gradient(145deg,rgba(38,38,44,.68),rgba(18,18,22,.52));-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);box-shadow:0 12px 34px rgba(0,0,0,.14)}
+body>div>header input{background:rgba(255,255,255,.055);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+#grid .card{background:linear-gradient(145deg,rgba(38,38,44,.68),rgba(18,18,22,.54));border-color:rgba(255,255,255,.12);-webkit-backdrop-filter:saturate(175%) blur(22px);backdrop-filter:saturate(175%) blur(22px);box-shadow:inset 0 1px 0 rgba(255,255,255,.07),0 14px 36px rgba(0,0,0,.14)}
+#grid .card:hover{background:linear-gradient(145deg,rgba(48,48,54,.76),rgba(22,22,26,.62));border-color:rgba(255,255,255,.22)}
+@media(prefers-color-scheme:light){
+body>div>header{background:linear-gradient(145deg,rgba(255,255,255,.78),rgba(245,245,250,.66));border-color:rgba(60,60,67,.12);box-shadow:0 12px 34px rgba(0,0,0,.05)}
+body>div>header input{background:rgba(255,255,255,.72)!important}
+#grid .card{background:linear-gradient(145deg,rgba(255,255,255,.82),rgba(245,245,250,.72));border-color:rgba(60,60,67,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 14px 36px rgba(0,0,0,.05)}
+#grid .card:hover{background:rgba(255,255,255,.92)}
+}
+@media(prefers-reduced-transparency:reduce){body>div>header,#grid .card,body>div>header input{-webkit-backdrop-filter:none;backdrop-filter:none;background:#17171A}}
 </style>
 </head>
 <body class="bg-black text-gray-100 font-sans min-h-screen p-6">
