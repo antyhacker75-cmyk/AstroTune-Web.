@@ -34,12 +34,15 @@ export default {
         const [mostPlayed, bestNewFeed, newAlbums] = await Promise.all([
           getFeed("most-played", 10, "songs"),
           getFeed("new-releases", 10, "songs").catch(() => []),
-          getFeed("new-releases", 50, "albums")
+          getFeed("new-releases", 50, "albums").catch(() => [])
         ]);
         if (!mostPlayed.length) throw new Error("Apple most-played feed returned no songs");
         const bestNewSongs = bestNewFeed.length ? bestNewFeed : mostPlayed.slice(0, 10);
-        const newThisWeek = newAlbums.slice(0, 10);
-        const recentReleases = newAlbums.slice(10, 25);
+        // Some storefronts do not expose the new-releases albums feed.
+        // Keep the chart endpoint healthy and fall back to available song data.
+        const albumFallback = newAlbums.length ? newAlbums : bestNewSongs;
+        const newThisWeek = albumFallback.slice(0, 10);
+        const recentReleases = albumFallback.slice(10, 25);
         return Response.json({
           country: country.toUpperCase(), mostPlayed, bestNewSongs,
           newThisWeek, recentReleases, source: "Apple Music RSS"
