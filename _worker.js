@@ -37,12 +37,11 @@ export default {
           getFeed("new-releases", 50, "albums").catch(() => [])
         ]);
         if (!mostPlayed.length) throw new Error("Apple most-played feed returned no songs");
-        const bestNewSongs = bestNewFeed.length ? bestNewFeed : mostPlayed.slice(0, 10);
-        // Some storefronts do not expose the new-releases albums feed.
-        // Keep the chart endpoint healthy and fall back to available song data.
-        const albumFallback = newAlbums.length ? newAlbums : bestNewSongs;
-        const newThisWeek = albumFallback.slice(0, 10);
-        const recentReleases = albumFallback.slice(10, 25);
+        // Keep each section tied to its own Apple Music feed.
+        // Never reuse chart songs as fake new songs or album releases.
+        const bestNewSongs = bestNewFeed;
+        const newThisWeek = newAlbums.slice(0, 10);
+        const recentReleases = newAlbums.slice(10, 25);
         return Response.json({
           country: country.toUpperCase(), mostPlayed, bestNewSongs,
           newThisWeek, recentReleases, source: "Apple Music RSS"
