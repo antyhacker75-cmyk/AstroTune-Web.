@@ -712,13 +712,16 @@ export default {
           return !/\b(dj mix|radio mix|continuous mix|compilation|greatest hits|best of|karaoke|instrumental collection|bgm channel)\b/i.test(title)
             && !/\b(various artists|bgm channel|cafe music bgm)\b/i.test(artist);
         };
+        // "New This Week" must only contain releases with a verifiable date.
+        // The YouTube Music editorial grid has no release-date field, so it belongs
+        // in Recent Releases, not in a date-bounded weekly section.
         const newThisWeek = merge(
-          youtubeMusicAlbums.filter(isStandaloneRelease),
           appleAlbums.filter(item => inReleaseWindow(item, 7) && isStandaloneRelease(item)),
           appleTopAlbums.filter(item => inReleaseWindow(item, 7) && isStandaloneRelease(item)),
           deezerAlbums.filter(item => inReleaseWindow(item, 7) && isStandaloneRelease(item)),
           deezerVerifiedChartAlbums.filter(item => inReleaseWindow(item, 7) && isStandaloneRelease(item)),
-          mbWeek.filter(isStandaloneRelease), spotifyWeekAlbums.filter(isStandaloneRelease)
+          mbWeek.filter(item => inReleaseWindow(item, 7) && isStandaloneRelease(item)),
+          spotifyWeekAlbums.filter(isStandaloneRelease)
         ).slice(0, 20);
         const recentReleases = merge(
           youtubeMusicAlbums.filter(isStandaloneRelease),
@@ -751,7 +754,7 @@ export default {
           sectionSources: {
             mostPlayed: "Apple Music, YouTube Music, Spotify and Deezer",
             bestNewSongs: "YouTube Music new single releases, Apple Music and Deezer new-release tracklists, verified recent chart tracks and Spotify catalogue fallback",
-            newThisWeek: "YouTube Music editorial new-release albums and singles, Apple Music and Deezer release feeds, MusicBrainz and Spotify",
+            newThisWeek: "Date-verified releases from Apple Music, Deezer, MusicBrainz and Spotify; YouTube Music items are excluded until a release date is available",
             recentReleases: "YouTube Music editorial new-release albums and singles, Apple Music, Deezer, MusicBrainz and Spotify"
           },
           diagnostics: {
