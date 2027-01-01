@@ -1,3 +1,4 @@
+// Redeploy trigger: 2027-01-01 — ensure Cloudflare picks up the latest Worker routes.
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
