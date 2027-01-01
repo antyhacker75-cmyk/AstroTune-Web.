@@ -12,6 +12,89 @@ export default {
         headers: { Accept: accept, "User-Agent": "AstroTune-Web/1.0 (music discovery)" },
         cf: { cacheTtl: ttl, cacheEverything: true }
       });
+      const countryName = code => ({ ph: "Philippines", us: "United States", gb: "United Kingdom", ca: "Canada", au: "Australia", jp: "Japan", kr: "South Korea", de: "Germany", fr: "France", br: "Brazil", mx: "Mexico", in: "India" }[code] || "Philippines");
+      const lastFmTracks = async () => {
+        if (!env.LASTFM_API_KEY) return [];
+        try {
+          const endpoint = "https://ws.audioscrobbler.com/2.0/?method=geo.getTopTracks&country=" +
+            encodeURIComponent(countryName(country)) + "&limit=50&api_key=" + encodeURIComponent(env.LASTFM_API_KEY) + "&format=json";
+          const response = await get(endpoint, "application/json", 1800);
+          if (!response.ok) return [];
+          const data = await response.json();
+          if (data.error || !data.tracks?.track) return [];
+          return data.tracks.track.map(item => ({
+            id: item.mbid || item.url || item.name,
+            title: item.name || "Untitled",
+            artist: item.artist?.name || "Unknown artist",
+            image: (item.image || []).find(image => image.size === "extralarge")?.["#text"] || "",
+            url: item.url || "",
+            source: "Last.fm country chart"
+          }));
+        } catch { return []; }
+      };
+      let spotifyToken = "";
+      let spotifyTokenUntil = 0;
+      const getSpotifyToken = async () => {
+        if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return "";
+        if (spotifyToken && Date.now() < spotifyTokenUntil) return spotifyToken;
+        try {
+          const response = await fetch("https://accounts.spotify.com/api/token", {
+            method: "POST",
+            headers: {
+              Authorization: "Basic " + btoa(env.SPOTIFY_CLIENT_ID + ":" + env.SPOTIFY_CLIENT_SECRET),
+              "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: "grant_type=client_credentials"
+          });
+          if (!response.ok) return "";
+          const data = await response.json();
+          spotifyToken = data.access_token || "";
+          spotifyTokenUntil = Date.now() + Math.max(60, Number(data.expires_in || 3600) - 60) * 1000;
+          return spotifyToken;
+        } catch { return ""; }
+      };
+      const spotifyCatalogSearch = async (item, kind) => {
+        const token = await getSpotifyToken();
+        if (!token) return "";
+        try {
+          const type = kind === "album" ? "album" : "track";
+          const query = "track:" + item.title + " artist:" + item.artist;
+          const response = await fetch("https://api.spotify.com/v1/search?type=" + type + "&limit=5&market=" + country.toUpperCase() + "&q=" + encodeURIComponent(query), {
+            headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+            cf: { cacheTtl: 86400, cacheEverything: true }
+          });
+          if (!response.ok) return "";
+          const data = await response.json();
+          const items = kind === "album" ? data.albums?.items || [] : data.tracks?.items || [];
+          const titleOf = value => norm(value.name);
+          const artistOf = value => norm((value.artists || []).map(artist => artist.name).join(" "));
+          const wantedTitle = norm(item.title), wantedArtist = norm(item.artist);
+          const match = items.find(value => titleOf(value) === wantedTitle && artistOf(value) === wantedArtist) ||
+            items.find(value => titleOf(value) === wantedTitle);
+          if (!match) return "";
+          item.url = item.url || match.external_urls?.spotify || "";
+          return kind === "album" ? (match.images?.[0]?.url || "") : (match.album?.images?.[0]?.url || "");
+        } catch { return ""; }
+      };
+      const youtubeArtwork = async item => {
+        if (!env.YOUTUBE_API_KEY) return "";
+        try {
+          const query = item.artist + " " + item.title + " official audio";
+          const endpoint = "https://youtube.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=5&regionCode=" +
+            country.toUpperCase() + "&q=" + encodeURIComponent(query) + "&key=" + encodeURIComponent(env.YOUTUBE_API_KEY);
+          const response = await fetch(endpoint, { headers: { Accept: "application/json" }, cf: { cacheTtl: 86400, cacheEverything: true } });
+          if (!response.ok) return "";
+          const data = await response.json();
+          const wantedTitle = norm(item.title), wantedArtist = norm(item.artist);
+          const match = (data.items || []).find(value => {
+            const text = norm(value.snippet?.title);
+            const channel = norm(value.snippet?.channelTitle);
+            return text.includes(wantedTitle) && (text.includes(wantedArtist) || channel.includes(wantedArtist));
+          }) || (data.items || [])[0];
+          const thumbnails = match?.snippet?.thumbnails || {};
+          return thumbnails.maxres?.url || thumbnails.high?.url || thumbnails.medium?.url || "";
+        } catch { return ""; }
+      };
       const mapApple = item => ({
         id: String(item.id || item.url || item.name),
         title: item.name || item.title || "Untitled",
@@ -149,6 +232,10 @@ export default {
             if (image) { item.image = image.replace(/\d+x\d+bb\.(jpg|png)/i, "600x600bb.$1"); item.artworkProvider = "iTunes"; return item; }
           } catch {}
         }
+        const spotifyImage = await spotifyCatalogSearch(item, kind);
+        if (spotifyImage) { item.image = spotifyImage; item.artworkProvider = "Spotify"; return item; }
+        const youtubeImage = kind === "track" ? await youtubeArtwork(item) : "";
+        if (youtubeImage) { item.image = youtubeImage; item.artworkProvider = "YouTube"; return item; }
         try {
           const kindPath = kind === "album" ? "album" : "track";
           const response = await artworkFetch("https://api.deezer.com/search/" + kindPath + "?q=" + encodeURIComponent(term) + "&limit=15");
@@ -223,7 +310,8 @@ export default {
         const deezerNewTracks = deezerTrackGroups.flat();
         const today = new Date(), weekAgo = new Date(today.getTime() - 7 * 86400000), monthAgo = new Date(today.getTime() - 30 * 86400000);
         const mbWeek = await recentAlbums(weekAgo, today), mbMonth = await recentAlbums(monthAgo, today);
-        const mostPlayed = merge(appleMost, youtube.items, spotify, deezerTracks).slice(0, 20);
+        const lastfm = await lastFmTracks();
+        const mostPlayed = merge(appleMost, lastfm, youtube.items, spotify, deezerTracks).slice(0, 30);
         const bestNewSongs = merge(appleNewSongs, appleAlbumTracks, deezerNewTracks).slice(0, 20);
         const newThisWeek = merge(appleAlbums.slice(0, 20), deezerAlbums, mbWeek).slice(0, 20);
         const recentReleases = merge(appleAlbums.slice(20), mbMonth, deezerAlbums).slice(0, 20);
@@ -236,13 +324,19 @@ export default {
         return Response.json({
           country: country.toUpperCase(),
           mostPlayed: mostArt, bestNewSongs: newArt, newThisWeek: weekArt, recentReleases: recentArt,
-          source: "Apple Music + Spotify chart + YouTube Music Charts + Deezer + MusicBrainz",
+          source: "Apple Music + Last.fm + Spotify + YouTube Music Charts + Deezer + MusicBrainz",
           youtubeChartsUrl: youtube.url,
           youtubeChartImported: youtube.items.length > 0,
+          configuredKeys: {
+            lastfm: Boolean(env.LASTFM_API_KEY),
+            spotify: Boolean(env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET),
+            youtube: Boolean(env.YOUTUBE_API_KEY)
+          },
           providers: {
             apple: appleMost.length + appleNewSongs.length + appleAlbums.length > 0,
-            spotify: spotify.length > 0,
-            youtube: youtube.items.length > 0,
+            spotify: spotify.length > 0 || Boolean(env.SPOTIFY_CLIENT_ID && env.SPOTIFY_CLIENT_SECRET),
+            youtube: youtube.items.length > 0 || Boolean(env.YOUTUBE_API_KEY),
+            lastfm: lastfm.length > 0,
             deezer: deezerTracks.length + deezerAlbums.length > 0,
             musicbrainz: mbWeek.length + mbMonth.length > 0
           },
