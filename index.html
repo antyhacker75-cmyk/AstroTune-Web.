@@ -240,12 +240,28 @@ async function loadMusicCharts(force=false){
     if(top){
       const cover=document.getElementById('most-played-image');
       cover.alt=(top.title||'Top song')+' cover art';
-      if(top.image)cover.src=top.image;
-      else{
-        const params=new URLSearchParams({title:top.title||'',artist:top.artist||'',kind:'track'});
-        cover.src='/_site/music/artwork?'+params.toString();
-      }
-      cover.onerror=()=>{cover.onerror=null;cover.src=fallbackArt;};
+      const loadFeaturedArt=async()=>{
+        if(top.image){
+          cover.src=top.image;
+          return;
+        }
+        try{
+          const params=new URLSearchParams({title:top.title||'',artist:top.artist||'',kind:'track'});
+          const response=await fetch('/_site/music/artwork?'+params.toString());
+          const data=response.ok?await response.json():null;
+          cover.src=data?.image||fallbackArt;
+        }catch{cover.src=fallbackArt;}
+      };
+      cover.onerror=async()=>{
+        cover.onerror=null;
+        try{
+          const params=new URLSearchParams({title:top.title||'',artist:top.artist||'',kind:'track'});
+          const response=await fetch('/_site/music/artwork?'+params.toString());
+          const data=response.ok?await response.json():null;
+          cover.src=data?.image||fallbackArt;
+        }catch{cover.src=fallbackArt;}
+      };
+      loadFeaturedArt();
       document.getElementById('most-played-title').textContent=top.title||'Untitled';
       document.getElementById('most-played-artist').textContent=top.artist||'Unknown artist';
     }
