@@ -458,7 +458,7 @@ export default {
               items.push({
                 id: nav.browseId, title, artist, image: thumbnail,
                 url: "https://music.youtube.com/browse/" + encodeURIComponent(nav.browseId),
-                releaseType, source: "YouTube Music new releases"
+                releaseType, dateVerified: false, dateLabel: "YouTube Music editorial pick · release date not supplied", source: "YouTube Music new releases"
               });
             }
           }
@@ -723,14 +723,20 @@ export default {
           mbWeek.filter(item => inReleaseWindow(item, 7) && isStandaloneRelease(item)),
           spotifyWeekAlbums.filter(isStandaloneRelease)
         ).slice(0, 20);
-        const recentReleases = merge(
-          youtubeMusicAlbums.filter(isStandaloneRelease),
+        // Verified, date-bearing releases always take priority. YouTube Music's
+        // editorial feed has no date field, so retain it only as clearly labelled picks.
+        const verifiedRecentReleases = merge(
           appleAlbums.filter(item => inReleaseWindow(item, 30) && isStandaloneRelease(item)),
           appleTopAlbums.filter(item => inReleaseWindow(item, 30) && isStandaloneRelease(item)),
           deezerAlbums.filter(item => inReleaseWindow(item, 30) && isStandaloneRelease(item)),
           deezerVerifiedChartAlbums.filter(item => inReleaseWindow(item, 30) && isStandaloneRelease(item)),
-          mbMonth.filter(isStandaloneRelease), spotifyMonthAlbums.filter(isStandaloneRelease)
-        ).slice(0, 20);
+          mbMonth.filter(item => inReleaseWindow(item, 30) && isStandaloneRelease(item)),
+          spotifyMonthAlbums.filter(isStandaloneRelease)
+        );
+        const editorialRecentReleases = youtubeMusicAlbums.filter(isStandaloneRelease).map(item => ({
+          ...item, dateVerified: false, dateLabel: "YouTube Music editorial pick · release date not supplied"
+        }));
+        const recentReleases = merge(verifiedRecentReleases, editorialRecentReleases).slice(0, 20);
         const [mostArt, newArt, weekArt, recentArt] = await Promise.all([
           Promise.all(mostPlayed.map(item => artwork(item, "track"))),
           Promise.all(bestNewSongs.map(item => artwork(item, "track"))),
@@ -753,9 +759,9 @@ export default {
           },
           sectionSources: {
             mostPlayed: "Apple Music, YouTube Music, Spotify and Deezer",
-            bestNewSongs: "YouTube Music new single releases, Apple Music and Deezer new-release tracklists, verified recent chart tracks and Spotify catalogue fallback",
+            bestNewSongs: "YouTube Music editorial new singles plus dated releases and catalogue matches from connected providers",
             newThisWeek: "Date-verified releases from Apple Music, Deezer, MusicBrainz and Spotify; YouTube Music items are excluded until a release date is available",
-            recentReleases: "YouTube Music editorial new-release albums and singles, Apple Music, Deezer, MusicBrainz and Spotify"
+            recentReleases: "Date-verified releases from connected providers first, followed by clearly labelled YouTube Music editorial picks without supplied dates"
           },
           diagnostics: {
             appleMost: appleMost.length,
