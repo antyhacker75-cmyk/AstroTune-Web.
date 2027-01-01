@@ -101,6 +101,39 @@ h1 span{background:linear-gradient(90deg,#1C1C1E,#8E8E93);background-clip:text;c
 .release-full code,.release-full blockquote{background:#F2F2F7}
 .release-full blockquote{border-left-color:#1C1C1E;color:#6E6E73}
 }
+
+/* iOS-inspired translucent surfaces */
+nav{
+  position:sticky;top:0;z-index:50;
+  background:rgba(0,0,0,.62);
+  -webkit-backdrop-filter:saturate(180%) blur(22px);
+  backdrop-filter:saturate(180%) blur(22px);
+  border-bottom:1px solid rgba(255,255,255,.12);
+}
+.feature,.release,.chart-featured,.music-card{
+  -webkit-backdrop-filter:saturate(165%) blur(18px);
+  backdrop-filter:saturate(165%) blur(18px);
+}
+.feature{background:rgba(255,255,255,.055);border-color:rgba(255,255,255,.13)}
+.release,.chart-featured{background:rgba(18,18,20,.76);border-color:rgba(255,255,255,.14)}
+.music-card{background:rgba(18,18,20,.62);border-color:rgba(255,255,255,.12)}
+.music-card img{box-shadow:0 8px 26px rgba(0,0,0,.28)}
+.foot{align-items:center;gap:16px}
+.footer-tagline{padding-left:14px;border-left:1px solid rgba(255,255,255,.18)}
+@media(prefers-color-scheme:light){
+  nav{background:rgba(242,242,247,.72);border-bottom-color:rgba(60,60,67,.16)}
+  .feature{background:rgba(255,255,255,.68);border-color:rgba(60,60,67,.14)}
+  .release,.chart-featured{background:rgba(255,255,255,.76);border-color:rgba(60,60,67,.14)}
+  .music-card{background:rgba(255,255,255,.66);border-color:rgba(60,60,67,.12)}
+  .music-card img{box-shadow:0 8px 26px rgba(0,0,0,.09)}
+  .footer-tagline{border-left-color:rgba(60,60,67,.2)}
+}
+@media(prefers-reduced-transparency:reduce){
+  nav,.feature,.release,.chart-featured,.music-card{-webkit-backdrop-filter:none;backdrop-filter:none}
+  nav{background:#000}
+  .feature,.release,.chart-featured,.music-card{background:#0D0D0F}
+  @media(prefers-color-scheme:light){nav{background:#F2F2F7}.feature,.release,.chart-featured,.music-card{background:#FFFFFF}}
+}
 </style>
 </head>
 <body>
@@ -148,7 +181,7 @@ h1 span{background:linear-gradient(90deg,#1C1C1E,#8E8E93);background-clip:text;c
   </div>
   <div class="release-foot"><span id="release-date">Latest release notes</span><button id="toggle-full-notes" type="button" aria-expanded="false">Show full notes ↓</button></div><div class="release-full" id="release-full-notes"></div>
 </section>
-<footer><div class="foot"><span>© <span id="year"></span> AstroTune</span><span>Listen together. Stay in tune.</span></div></footer>
+<footer><div class="foot"><span>© <span id="year"></span> AstroTune</span><span class="footer-tagline">Listen together. Stay in tune.</span></div></footer>
 </div>
 <script>
 
@@ -472,7 +505,8 @@ document.addEventListener('contextmenu',function(event){
 <script>
 /* AstroTune source notice: this is a deterrent, not a security boundary. */
 console.warn("%cNice try! If you got this far, you're lucky. Please don't copy, redistribute, or impersonate AstroTune or its project.", "color:#fff;background:#111;padding:8px 12px;font-weight:bold;border-radius:6px");
-</script>\n
+</script>
+
 <script>
 /* AstroTune GitHub-link deterrent. This does not secure a public repository. */
 document.addEventListener('click', function(event) {
