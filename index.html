@@ -36,11 +36,18 @@ h1 span{background:linear-gradient(90deg,#FFFFFF,#8E8E93);background-clip:text;c
 .release{margin:0 0 72px;padding:25px;border-radius:22px;border:1px solid #2C2C2E;background:#0D0D0F;box-shadow:none}
 .release-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:16px}.release-kicker{font-size:.7rem;text-transform:uppercase;letter-spacing:.13em;color:#8E8E93;font-weight:800}.release h2{font-size:1.55rem;letter-spacing:-.04em;margin:6px 0}.version{padding:7px 11px;border-radius:99px;background:#1C1C1E;border:1px solid #2C2C2E;color:#FFFFFF;font-size:.78rem;font-weight:800;white-space:nowrap}
 .notes{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.note{display:flex;gap:10px;padding:12px;border-radius:12px;background:#ffffff08;color:#D1D1D6;font-size:.83rem;line-height:1.5}.check{color:#FFFFFF;font-weight:900}.release-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:18px;color:#8E8E93;font-size:.77rem}.release-foot button{appearance:none;background:none;border:0;padding:0;color:#FFFFFF;font:inherit;font-weight:750;cursor:pointer}.release-full{display:none;margin-top:18px;padding-top:18px;border-top:1px solid #ffffff16;color:#d0cde1;font-size:.9rem;line-height:1.7;overflow-wrap:anywhere}.release-full.open{display:block}.release-full h1,.release-full h2,.release-full h3{font-size:1.15rem;line-height:1.3;letter-spacing:-.02em;margin:18px 0 8px}.release-full p{margin:9px 0}.release-full ul{padding-left:22px}.release-full li{margin:5px 0}.release-full a{color:#FFFFFF;text-decoration:underline}.release-full img{display:block;max-width:100%;height:auto;max-height:520px;object-fit:contain;border-radius:12px;margin:12px 0;border:1px solid #ffffff18}.release-full code{padding:2px 5px;background:#ffffff12;border-radius:5px}.release-full blockquote{margin:12px 0;padding:8px 14px;border-left:3px solid #FFFFFF;background:#ffffff08;color:#8E8E93}
+.chart-featured{width:min(340px,100%);padding:18px}.chart-rank{color:#8E8E93;font-weight:800}.featured-cover{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:15px;margin:16px 0 13px;background:#1C1C1E;box-shadow:0 10px 30px #0004}.featured-meta{min-width:0}.featured-meta .song{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.featured-meta .artist{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chart-source{margin-top:15px;padding-top:12px;border-top:1px solid #ffffff16;color:#8E8E93;font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase}.music-showcase{padding:0 0 70px}.section-heading{display:flex;justify-content:space-between;align-items:end;gap:16px;margin:0 0 25px}.section-heading h2{font-size:clamp(1.7rem,4vw,2.2rem);letter-spacing:-.05em;margin:6px 0 0}.chart-updated{color:#8E8E93;font-size:.75rem}.chart-section{margin-top:28px}.chart-section h3{font-size:1.08rem;letter-spacing:-.02em;margin:0 0 14px}.music-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}.music-card{min-width:0;padding:10px;border:1px solid #ffffff12;background:#ffffff06;border-radius:15px}.music-card img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;background:#1C1C1E}.music-card .music-title{font-size:.83rem;font-weight:800;line-height:1.35;margin-top:10px;overflow-wrap:anywhere}.music-card .music-subtitle{font-size:.73rem;color:#8E8E93;line-height:1.4;margin-top:4px;overflow-wrap:anywhere}.music-card a{display:block}.music-loading{grid-column:1/-1;color:#8E8E93;padding:14px 0;font-size:.85rem}.music-card.artist-card img{border-radius:50%}.music-card:hover{border-color:#8E8E93}.music-card .music-title,.music-card .music-subtitle{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 footer{border-top:1px solid #ffffff12;padding:22px 0 30px;color:#8E8E93;font-size:.78rem}.foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
 @media(max-width:760px){.hero{grid-template-columns:1fr;padding:62px 0 42px;gap:24px}.visual{min-height:300px}.player{width:min(310px,90%)}.album{height:160px}.features{grid-template-columns:1fr;padding-bottom:42px}.notes{grid-template-columns:1fr}.navlinks{gap:13px}.navlinks a:first-child{display:none}}
 @media(max-width:420px){.wrap{width:min(100% - 28px,1080px)}nav{height:65px}.hero{padding-top:48px}h1{font-size:3.2rem}.lead{font-size:1rem}.actions .btn{width:100%}.release{padding:19px}.release-head{align-items:center}}
 
 @media(prefers-color-scheme:light){
+.chart-featured{background:#FFFFFF;border-color:#D1D1D6}
+.chart-source{border-color:#D1D1D6;color:#6E6E73}
+.music-card{background:#FFFFFF;border-color:#D1D1D6;box-shadow:0 8px 24px #00000008}
+.music-card img{background:#E5E5EA}
+.music-card .music-subtitle,.chart-updated{color:#6E6E73}
+
 .release-foot button{color:#1C1C1E}
 .release-foot button:hover{text-decoration:underline}
 
@@ -93,17 +100,23 @@ h1 span{background:linear-gradient(90deg,#1C1C1E,#8E8E93);background-clip:text;c
     </div>
     <div class="release-mini">Latest release <strong id="hero-version">Checking…</strong> · Android app</div>
   </div>
-  <div class="visual" aria-hidden="true"><div class="glow"></div><div class="player">
-    <div class="player-top"><span>AstroTune · Now playing</span><div class="bars"><i></i><i></i><i></i><i></i></div></div>
-    <div class="album"><div class="disc"></div></div>
-    <div class="song">Listen in sync</div><div class="artist">One room. Every beat.</div>
-    <div class="progress"><span></span></div><div class="times"><span>2:14</span><span>3:32</span></div>
+  <div class="visual"><div class="glow"></div><div class="player chart-featured" id="most-played-card">
+    <div class="player-top"><span>Most played song · Philippines</span><span class="chart-rank">#1</span></div>
+    <img class="featured-cover" id="most-played-image" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 600'%3E%3Crect width='600' height='600' fill='%231C1C1E'/%3E%3Ctext x='50%25' y='54%25' fill='white' font-size='150' text-anchor='middle' font-family='Arial'%3E%E2%99%AB%3C/text%3E%3C/svg%3E" alt="Most played song cover art">
+    <div class="featured-meta"><div class="song" id="most-played-title">Loading top song…</div><div class="artist" id="most-played-artist">Checking the latest music chart</div></div>
+    <div class="chart-source">Apple Music Top Songs · PH</div>
   </div></div>
 </section>
 <section class="features" aria-label="AstroTune features">
   <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m16 0v-2a4 4 0 0 0-3-3.87M14 3.13a4 4 0 0 1 0 7.75M10 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></div><h3>Listen together</h3><p>Join live parties and share the moment with friends in real time.</p></article>
   <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v18m-7-7 7 7 7-7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>Stay in sync</h3><p>Keep playback, queues, and party activity moving together.</p></article>
   <article class="feature"><div class="feature-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3 4 7v5c0 5 3.4 8 8 9 4.6-1 8-4 8-9V7l-8-4Z" stroke="currentColor" stroke-width="1.7"/><path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div><h3>Your listening space</h3><p>Discover parties, check who's listening, and see what's playing.</p></article>
+</section>
+<section class="music-showcase" id="music-charts" aria-label="Popular music">
+  <div class="section-heading"><div><div class="release-kicker">Trending in the Philippines</div><h2>Popular right now</h2></div><span class="chart-updated" id="chart-updated">Live chart</span></div>
+  <div class="chart-section"><h3>Popular songs</h3><div class="music-grid songs-grid" id="popular-songs"><div class="music-loading">Loading song chart…</div></div></div>
+  <div class="chart-section"><h3>Popular artists</h3><div class="music-grid artists-grid" id="popular-artists"><div class="music-loading">Loading artists…</div></div></div>
+  <div class="chart-section"><h3>Popular albums</h3><div class="music-grid albums-grid" id="popular-albums"><div class="music-loading">Loading albums…</div></div></div>
 </section>
 <section class="release" id="release-notes">
   <div class="release-head"><div><div class="release-kicker">Fresh from the studio</div><h2>What's new in AstroTune</h2></div><span class="version" id="release-version">Latest release</span></div>
@@ -115,7 +128,48 @@ h1 span{background:linear-gradient(90deg,#1C1C1E,#8E8E93);background-clip:text;c
 <footer><div class="foot"><span>© <span id="year"></span> AstroTune</span><span>Listen together. Stay in tune.</span></div></footer>
 </div>
 <script>
+
 document.getElementById('year').textContent = new Date().getFullYear();
+
+(async function loadMusicCharts(){
+  const fallbackArt = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 600'%3E%3Crect width='600' height='600' fill='%231C1C1E'/%3E%3Ctext x='50%25' y='54%25' fill='white' font-size='150' text-anchor='middle' font-family='Arial'%3E%E2%99%AB%3C/text%3E%3C/svg%3E";
+  const imageFor = (url, alt) => { const img=document.createElement('img'); img.src=url||fallbackArt; img.alt=alt; img.loading='lazy'; img.onerror=()=>{img.onerror=null;img.src=fallbackArt;}; return img; };
+  const addCard = (container, item, kind) => {
+    const card=document.createElement('article'); card.className='music-card'+(kind==='artist'?' artist-card':'');
+    const link=document.createElement(item.url?'a':'div'); if(item.url){link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';}
+    const title=kind==='artist'?(item.name||'Unknown artist'):(item.title||'Untitled');
+    const subtitle=kind==='artist'?'Popular artist':(kind==='album'?(item.artist||'Unknown artist'):(item.artist||'Unknown artist'));
+    link.append(imageFor(item.image,title+' artwork'));
+    const name=document.createElement('div');name.className='music-title';name.textContent=title;
+    const by=document.createElement('div');by.className='music-subtitle';by.textContent=subtitle;
+    link.append(name,by);card.append(link);container.append(card);
+  };
+  try{
+    const response=await fetch('/_site/music/charts',{headers:{Accept:'application/json'}});
+    if(!response.ok)throw new Error('Chart unavailable');
+    const data=await response.json();
+    const songs=Array.isArray(data.songs)?data.songs:[];
+    const albums=Array.isArray(data.albums)?data.albums:[];
+    const artists=Array.isArray(data.artists)?data.artists:[];
+    if(!songs.length)throw new Error('No songs in chart');
+    const top=songs[0];
+    document.getElementById('most-played-image').src=top.image||fallbackArt;
+    document.getElementById('most-played-image').alt=(top.title||'Top song')+' cover art';
+    document.getElementById('most-played-image').onerror=()=>{document.getElementById('most-played-image').src=fallbackArt;};
+    document.getElementById('most-played-title').textContent=top.title||'Untitled';
+    document.getElementById('most-played-artist').textContent=top.artist||'Unknown artist';
+    const songBox=document.getElementById('popular-songs');songBox.replaceChildren();songs.slice(0,10).forEach(item=>addCard(songBox,item,'song'));
+    const artistBox=document.getElementById('popular-artists');artistBox.replaceChildren();artists.slice(0,10).forEach(item=>addCard(artistBox,item,'artist'));
+    const albumBox=document.getElementById('popular-albums');albumBox.replaceChildren();albums.slice(0,10).forEach(item=>addCard(albumBox,item,'album'));
+    document.getElementById('chart-updated').textContent='Apple Music · PH Top 10';
+  }catch{
+    document.getElementById('most-played-title').textContent='Music chart temporarily unavailable';
+    document.getElementById('most-played-artist').textContent='Please check back soon';
+    ['popular-songs','popular-artists','popular-albums'].forEach(id=>{const box=document.getElementById(id);box.replaceChildren();const msg=document.createElement('div');msg.className='music-loading';msg.textContent='The latest chart could not be loaded.';box.append(msg);});
+    document.getElementById('chart-updated').textContent='Chart unavailable';
+  }
+})();
+
 
 function appendInlineMarkdown(parent, source) {
   const pattern = /!\[([^\]]*)\]\((https?:\/\/[^\s)]+)(?:\s+["']([^"']*)["'])?\)|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*(.+?)\*\*|\*(.+?)\*|\x60([^\x60]+)\x60/g;
