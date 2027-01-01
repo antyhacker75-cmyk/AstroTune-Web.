@@ -196,10 +196,26 @@ export default {
           } catch { return []; }
         }));
         const appleAlbumTracks = albumTrackGroups.flat();
+        const deezerTrackGroups = await Promise.all(deezerAlbums.slice(0, 5).map(async album => {
+          const albumId = String(album.id || "").match(/\\d+/)?.[0];
+          if (!albumId) return [];
+          try {
+            const response = await get("https://api.deezer.com/album/" + albumId + "/tracks?limit=15", "application/json", 21600);
+            if (!response.ok) return [];
+            const data = await response.json();
+            return (data.data || []).map(track => ({
+              id: String(track.id), title: track.title || "Untitled",
+              artist: track.artist?.name || album.artist, image: album.image || "",
+              url: track.link || album.url, releaseDate: album.releaseDate || "",
+              source: "Deezer new album tracks"
+            }));
+          } catch { return []; }
+        }));
+        const deezerNewTracks = deezerTrackGroups.flat();
         const today = new Date(), weekAgo = new Date(today.getTime() - 7 * 86400000), monthAgo = new Date(today.getTime() - 30 * 86400000);
         const mbWeek = await recentAlbums(weekAgo, today), mbMonth = await recentAlbums(monthAgo, today);
         const mostPlayed = merge(appleMost, youtube.items, spotify, deezerTracks).slice(0, 20);
-        const bestNewSongs = merge(appleNewSongs, appleAlbumTracks, spotify.slice(0, 25), youtube.items.slice(0, 25)).slice(0, 20);
+        const bestNewSongs = merge(appleNewSongs, appleAlbumTracks, deezerNewTracks).slice(0, 20);
         const newThisWeek = merge(appleAlbums.slice(0, 20), deezerAlbums, mbWeek).slice(0, 20);
         const recentReleases = merge(appleAlbums.slice(20), mbMonth, deezerAlbums).slice(0, 20);
         const [mostArt, newArt, weekArt, recentArt] = await Promise.all([
@@ -223,7 +239,7 @@ export default {
           },
           sectionSources: {
             mostPlayed: "Apple Music, YouTube Music, Spotify and Deezer",
-            bestNewSongs: "Apple Music new releases + recent Spotify/YouTube chart picks",
+            bestNewSongs: "Apple Music and Deezer new-release album tracklists",
             newThisWeek: "Apple Music, Deezer and MusicBrainz",
             recentReleases: "Apple Music, Deezer and MusicBrainz"
           }
