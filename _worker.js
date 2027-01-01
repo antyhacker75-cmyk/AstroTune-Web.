@@ -387,10 +387,17 @@ export default {
           needsAlbumFallback ? spotifyRecentSearch("album") : Promise.resolve([]),
           needsTrackFallback ? youtubeRecentMusic() : Promise.resolve([])
         ]);
+        const releasedWithin = (item, days) => {
+          const date = Date.parse(item.releaseDate || "");
+          return Number.isFinite(date) && date <= Date.now() && date >= Date.now() - days * 86400000;
+        };
+        const spotifyNewTracks = spotifyRecentTracks.filter(item => releasedWithin(item, 30));
+        const spotifyWeekAlbums = spotifyRecentAlbums.filter(item => releasedWithin(item, 7));
+        const spotifyMonthAlbums = spotifyRecentAlbums.filter(item => releasedWithin(item, 30));
         const mostPlayed = mergeInterleaved(appleMost, youtubeApi, youtube.items, spotify, deezerTracks).slice(0, 30);
-        const bestNewSongs = merge(primaryNewSongs, spotifyRecentTracks, youtubeRecentTracks).slice(0, 20);
-        const newThisWeek = merge(primaryWeekAlbums, spotifyRecentAlbums).slice(0, 20);
-        const recentReleases = merge(primaryRecentAlbums, spotifyRecentAlbums).slice(0, 20);
+        const bestNewSongs = merge(primaryNewSongs, spotifyNewTracks, youtubeRecentTracks).slice(0, 20);
+        const newThisWeek = merge(primaryWeekAlbums, spotifyWeekAlbums).slice(0, 20);
+        const recentReleases = merge(primaryRecentAlbums, spotifyMonthAlbums).slice(0, 20);
         const [mostArt, newArt, weekArt, recentArt] = await Promise.all([
           Promise.all(mostPlayed.map(item => artwork(item, "track"))),
           Promise.all(bestNewSongs.map(item => artwork(item, "track"))),
