@@ -382,10 +382,9 @@ export default {
         // Use Spotify catalogue and recent YouTube music uploads to fill gaps when release feeds are sparse.
         const needsTrackFallback = primaryNewSongs.length < 10;
         const needsAlbumFallback = primaryWeekAlbums.length < 10 || primaryRecentAlbums.length < 10;
-        const [spotifyRecentTracks, spotifyRecentAlbums, youtubeRecentTracks] = await Promise.all([
+        const [spotifyRecentTracks, spotifyRecentAlbums] = await Promise.all([
           needsTrackFallback ? spotifyRecentSearch("track") : Promise.resolve([]),
-          needsAlbumFallback ? spotifyRecentSearch("album") : Promise.resolve([]),
-          needsTrackFallback ? youtubeRecentMusic() : Promise.resolve([])
+          needsAlbumFallback ? spotifyRecentSearch("album") : Promise.resolve([])
         ]);
         const releasedWithin = (item, days) => {
           const date = Date.parse(item.releaseDate || "");
