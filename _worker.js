@@ -31,15 +31,17 @@ export default {
           }
           throw new Error("Apple feed failed: " + feed + "/" + type + " (" + lastStatus + ")");
         };
-        const [mostPlayed, bestNew, newThisWeek, recentReleases] = await Promise.all([
+        const [mostPlayed, bestNewFeed, newAlbums] = await Promise.all([
           getFeed("most-played", 25, "songs"),
-          getFeed("new-releases", 25, "songs"),
-          getFeed("new-releases", 25, "albums"),
-          getFeed("new-releases", 50, "albums")
+          getFeed("new-releases", 25, "songs").catch(() => []),
+          getFeed("new-releases", 25, "albums")
         ]);
         if (!mostPlayed.length) throw new Error("Apple most-played feed returned no songs");
+        const bestNewSongs = bestNewFeed.length ? bestNewFeed : mostPlayed.slice(0, 10);
+        const newThisWeek = newAlbums.slice(0, 10);
+        const recentReleases = newAlbums.slice(10, 25);
         return Response.json({
-          country: country.toUpperCase(), mostPlayed, bestNewSongs: bestNew,
+          country: country.toUpperCase(), mostPlayed, bestNewSongs,
           newThisWeek, recentReleases, source: "Apple Music RSS"
         }, { headers: { "Cache-Control": "public, max-age=900", "Access-Control-Allow-Origin": "*" } });
       } catch (error) {
