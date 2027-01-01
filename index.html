@@ -183,9 +183,11 @@ const imageFor = (item, kind) => {
   else lookup();
   return img;
 };
-const rowSignatures=new Map();
-const addCard = (container, item, kind) => {
+const cardSignature=item=>JSON.stringify([item.id,item.title,item.artist,item.releaseDate,item.dateLabel,item.image,item.url]);
+const cardKey=item=>String(item.id||((item.title||'')+'|'+(item.artist||'')));
+const addCard = (item, kind) => {
   const card=document.createElement('article');card.className='music-card';
+  card.dataset.musicKey=cardKey(item);card.dataset.musicSignature=cardSignature(item);
   const link=document.createElement(item.url?'a':'div');
   if(item.url){link.href=item.url;link.target='_blank';link.rel='noopener noreferrer';}
   const title=item.title||'Untitled';
@@ -197,16 +199,21 @@ const addCard = (container, item, kind) => {
     const parsed=new Date(item.releaseDate);
     date.textContent=Number.isNaN(parsed.getTime())?item.releaseDate:new Intl.DateTimeFormat(undefined,{year:'numeric',month:'short',day:'numeric'}).format(parsed);
   }else date.textContent=item.dateLabel||'Release date not supplied';
-  link.append(name,by,date);card.append(link);container.append(card);
+  link.append(name,by,date);card.append(link);return card;
 };
 const renderRow=(id,items,kind)=>{
   const box=document.getElementById(id), list=(items||[]).slice(0,10);
-  const signature=JSON.stringify(list.map(item=>[item.id,item.title,item.artist,item.releaseDate,item.dateLabel,item.image,item.url]));
-  if(rowSignatures.get(id)===signature)return;
-  rowSignatures.set(id,signature);
-  box.replaceChildren();
-  list.forEach(item=>addCard(box,item,kind));
-  if(!box.children.length){
+  const existing=new Map([...box.children].filter(node=>node.dataset.musicKey).map(node=>[node.dataset.musicKey,node]));
+  const wanted=new Set();
+  list.forEach((item,index)=>{
+    const key=cardKey(item), signature=cardSignature(item);wanted.add(key);
+    let card=existing.get(key);
+    if(!card||card.dataset.musicSignature!==signature)card=addCard(item,kind);
+    const at=box.children[index];
+    if(at!==card)box.insertBefore(card,at||null);
+  });
+  [...box.children].forEach(node=>{if(!node.dataset.musicKey||!wanted.has(node.dataset.musicKey))node.remove();});
+  if(!list.length&&!box.children.length){
     const msg=document.createElement('div');msg.className='music-loading';
     msg.textContent=id==='best-new-songs'?'No new song releases are available from the connected providers right now.':'No matching releases are available from the connected providers right now.';
     box.append(msg);
