@@ -765,7 +765,9 @@ export default {
             spotifyRecentAlbums: spotifyRecentAlbums.length,
             musicBrainzWeek: mbWeek.length,
             musicBrainzMonth: mbMonth.length,
-            youtubeMusicNewReleases: youtubeMusicAlbums.length,\n            youtubeMusicNewSingles: youtubeMusicSingles.length,\n            bestNewSongs: bestNewSongs.length,
+            youtubeMusicNewReleases: youtubeMusicAlbums.length,
+            youtubeMusicNewSingles: youtubeMusicSingles.length,
+            bestNewSongs: bestNewSongs.length,
             newThisWeek: newThisWeek.length
           }
         }, { headers: { "Cache-Control": "public, max-age=900", "Access-Control-Allow-Origin": "*" } });
