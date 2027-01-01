@@ -197,7 +197,7 @@ const renderRow=(id,items,kind)=>{
   (items||[]).slice(0,10).forEach(item=>addCard(box,item,kind));
   if(!box.children.length){
     const msg=document.createElement('div');msg.className='music-loading';
-    msg.textContent=id==='best-new-songs'?'New song picks are being refreshed.':'No matching releases are available right now.';
+    msg.textContent=id==='best-new-songs'?'No new song releases are available from the connected providers right now.':'No matching releases are available from the connected providers right now.';
     box.append(msg);
   }
 };
@@ -226,8 +226,8 @@ async function loadMusicCharts(force=false){
     document.querySelector('.chart-source').textContent=(data.sectionSources?.mostPlayed||data.source||'Music chart')+' · '+country;
     document.querySelector('.player-top span:first-child').textContent='Most played · '+country;
     const providers=data.providers||{};
-    const providerNames=['Apple Music','Spotify','YouTube Music','Last.fm','Deezer','MusicBrainz'];
-    const providerKeys=['apple','spotify','youtube','lastfm','deezer','musicbrainz'];
+    const providerNames=['Apple Music','Spotify','YouTube','Deezer','MusicBrainz'];
+    const providerKeys=['apple','spotify','youtube','deezer','musicbrainz'];
     const labels=providerNames.map((name,index)=>name+(providers[providerKeys[index]]?' ✓':'')).join(' · ');
     const sourceNode=document.getElementById('music-sources');
     sourceNode.replaceChildren(document.createTextNode(labels+' · '));
