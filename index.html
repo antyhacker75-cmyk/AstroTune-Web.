@@ -21,6 +21,13 @@ h1 span{background:linear-gradient(90deg,#FFFFFF,#8E8E93);background-clip:text;c
 .actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
 .btn{display:inline-flex;justify-content:center;align-items:center;gap:10px;padding:14px 19px;border-radius:13px;font-weight:780;font-size:.92rem;transition:background .2s,border-color .2s;border:1px solid transparent}
 .btn:hover{border-color:#48484A}.primary{background:#FFFFFF;border-color:#FFFFFF;color:#000000;box-shadow:none}.secondary{background:#1C1C1E;border-color:#2C2C2E;color:#FFFFFF}
+.download-menu{width:min(100%,520px);margin-top:14px;padding:16px;border:1px solid #ffffff20;border-radius:16px;background:#0D0D0F;box-shadow:0 16px 44px #0005}
+.download-menu[hidden]{display:none}.download-menu-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.download-menu-head strong{font-size:.92rem}.download-menu-head button{border:0;background:transparent;color:inherit;font-size:1rem;padding:5px 8px;cursor:pointer}
+.download-assets{display:grid;grid-template-columns:1fr 1fr;gap:9px}.download-asset{display:flex;flex-direction:column;gap:5px;min-width:0;padding:12px;border:1px solid #ffffff20;border-radius:11px;background:#ffffff08;color:inherit;text-decoration:none;transition:background .18s,border-color .18s}
+.download-asset:hover{background:#ffffff14;border-color:#ffffff55}.download-asset-name{font-size:.8rem;font-weight:750;overflow-wrap:anywhere}.download-asset-meta{font-size:.7rem;color:#8E8E93}.download-empty{grid-column:1/-1;padding:12px;border-radius:10px;background:#ffffff08;color:#8E8E93;font-size:.82rem}
+.download-caption{margin:12px 0 0;color:#8E8E93;font-size:.72rem}
+
 .release-mini{margin-top:20px;color:#8E8E93;font-size:.8rem}.release-mini strong{color:#FFFFFF}
 .visual{position:relative;min-height:360px;display:grid;place-items:center}
 .glow{position:absolute;width:280px;height:280px;border-radius:50%;background:#FFFFFF12;filter:blur(65px)}
@@ -72,6 +79,12 @@ footer{border-top:1px solid #ffffff12;padding:22px 0 30px;color:#8E8E93;font-siz
 
 .release-foot button{color:#1C1C1E}
 .release-foot button:hover{text-decoration:underline}
+.download-menu{background:#FFFFFF;border-color:#D1D1D6;box-shadow:0 14px 38px #0000000D}
+.download-asset{background:#F2F2F7;border-color:#D1D1D6;color:#1C1C1E}
+.download-asset:hover{background:#E5E5EA;border-color:#8E8E93}
+.download-empty{background:#F2F2F7;color:#6E6E73}
+.download-asset-meta,.download-caption{color:#6E6E73}
+
 
 :root{color-scheme:light;background:#F2F2F7;color:#1C1C1E}
 body{background:#F2F2F7;color:#1C1C1E}
@@ -169,10 +182,15 @@ footer{width:100vw;margin-left:calc(50% - 50vw);padding:22px max(14px,calc((100v
     <h1>Your music.<br><span>Your people.</span></h1>
     <p class="lead">Discover live listening parties, sync up with friends, and enjoy every track together — wherever you are.</p>
     <div class="actions">
-      <a class="btn primary" href="/download" download>
+      <button class="btn primary" id="download-toggle" type="button" aria-expanded="false" aria-controls="download-menu">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M12 3v12m0 0 5-5m-5 5-5-5M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg> Download AstroTune
-      </a>
+      </button>
       <a class="btn secondary" href="/parties.html">Explore live parties <span aria-hidden="true">↗</span></a>
+    </div>
+    <div class="download-menu" id="download-menu" hidden>
+      <div class="download-menu-head"><strong>Available downloads</strong><button type="button" id="download-close" aria-label="Close downloads">✕</button></div>
+      <div class="download-assets" id="download-assets" aria-live="polite"><div class="download-empty">Loading available downloads…</div></div>
+      <p class="download-caption">Choose the version that matches your device.</p>
     </div>
     <div class="release-mini">Latest release <strong id="hero-version">Checking…</strong> · Android app</div>
   </div>
@@ -466,6 +484,54 @@ function renderReleaseNotes(container, markdown) {
   const fullNotes = document.getElementById('release-full-notes');
   const toggle = document.getElementById('toggle-full-notes');
   let hasFullNotes = false;
+  let releaseAssets = null;
+  const downloadToggle = document.getElementById('download-toggle');
+  const downloadMenu = document.getElementById('download-menu');
+  const downloadClose = document.getElementById('download-close');
+  const downloadAssets = document.getElementById('download-assets');
+  const formatAssetSize = bytes => {
+    const value = Number(bytes);
+    if (!Number.isFinite(value) || value <= 0) return '';
+    const units = ['B','KB','MB','GB'];
+    const index = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);
+    return (value / Math.pow(1024,index)).toFixed(index === 0 ? 0 : 1) + ' ' + units[index];
+  };
+  const renderDownloadAssets = assets => {
+    downloadAssets.replaceChildren();
+    const available = (Array.isArray(assets) ? assets : []).filter(asset =>
+      asset && Number.isSafeInteger(Number(asset.id)) && asset.name && !String(asset.name).toLowerCase().endsWith('.zip')
+    );
+    if (!available.length) {
+      const empty = document.createElement('div');
+      empty.className = 'download-empty';
+      empty.textContent = 'No downloadable release files are available right now.';
+      downloadAssets.appendChild(empty);
+      return;
+    }
+    available.forEach(asset => {
+      const link = document.createElement('a');
+      link.className = 'download-asset';
+      link.href = '/download/' + encodeURIComponent(String(asset.id));
+      const name = document.createElement('span');
+      name.className = 'download-asset-name';
+      name.textContent = asset.name;
+      const meta = document.createElement('span');
+      meta.className = 'download-asset-meta';
+      meta.textContent = formatAssetSize(asset.size) || (asset.content_type || 'Release file');
+      link.append(name,meta);
+      downloadAssets.appendChild(link);
+    });
+  };
+  downloadToggle.addEventListener('click', () => {
+    const open = downloadMenu.hidden;
+    downloadMenu.hidden = !open;
+    downloadToggle.setAttribute('aria-expanded', String(open));
+    if (open && releaseAssets !== null) renderDownloadAssets(releaseAssets);
+  });
+  downloadClose.addEventListener('click', () => {
+    downloadMenu.hidden = true;
+    downloadToggle.setAttribute('aria-expanded', 'false');
+  });
   toggle.addEventListener('click', () => {
     if (!hasFullNotes) return;
     const open = fullNotes.classList.toggle('open');
@@ -476,6 +542,8 @@ function renderReleaseNotes(container, markdown) {
     const response = await fetch('/_site/release', {headers:{Accept:'application/vnd.github+json'}});
     if (!response.ok) throw new Error('Release lookup failed');
     const release = await response.json();
+    releaseAssets = Array.isArray(release.assets) ? release.assets : [];
+    if (!downloadMenu.hidden) renderDownloadAssets(releaseAssets);
     const tag = release.tag_name || release.name || 'Latest';
     version.textContent = tag;
     heroVersion.textContent = tag;
@@ -501,6 +569,8 @@ function renderReleaseNotes(container, markdown) {
     toggle.disabled = !hasFullNotes;
     if (!hasFullNotes) toggle.textContent = 'No full notes available';
   } catch {
+    releaseAssets = [];
+    if (!downloadMenu.hidden) renderDownloadAssets(releaseAssets);
     version.textContent = 'Unavailable';
     heroVersion.textContent = 'Unavailable';
     list.replaceChildren();
