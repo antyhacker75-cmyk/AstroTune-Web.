@@ -496,28 +496,44 @@ function renderReleaseNotes(container, markdown) {
     const index = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);
     return (value / Math.pow(1024,index)).toFixed(index === 0 ? 0 : 1) + ' ' + units[index];
   };
+  const knownReleaseAssets = [
+    'AstroTune-prod-arm64-v8a-release.apk',
+    'AstroTune-prod-armeabi-v7a-release.apk',
+    'AstroTune-prod-universal-release.apk',
+    'AstroTune-prod-x86_64-release.apk',
+    'AstroTuneWear-prod-release.apk',
+    'tv-prod-arm64-v8a-release.apk',
+    'tv-prod-armeabi-v7a-release.apk',
+    'tv-prod-universal-release.apk',
+    'tv-prod-x86_64-release.apk'
+  ];
   const renderDownloadAssets = assets => {
     downloadAssets.replaceChildren();
-    const available = (Array.isArray(assets) ? assets : []).filter(asset =>
-      asset && Number.isSafeInteger(Number(asset.id)) && asset.name && !String(asset.name).toLowerCase().endsWith('.zip')
+    let available = (Array.isArray(assets) ? assets : []).filter(asset =>
+      asset && asset.name && !String(asset.name).toLowerCase().endsWith('.zip')
     );
+    // Older deployed release endpoints may not include the assets array yet.
+    // Keep the current release downloads visible while the endpoint is updated.
     if (!available.length) {
-      const empty = document.createElement('div');
-      empty.className = 'download-empty';
-      empty.textContent = 'No downloadable release files are available right now.';
-      downloadAssets.appendChild(empty);
-      return;
+      available = knownReleaseAssets.map(name => ({
+        name,
+        size: 0,
+        fallbackUrl: 'https://github.com/antyhacker75-cmyk/AstroTune/releases/latest/download/' + encodeURIComponent(name)
+      }));
     }
     available.forEach(asset => {
       const link = document.createElement('a');
       link.className = 'download-asset';
-      link.href = '/download/' + encodeURIComponent(String(asset.id));
+      link.href = asset.id
+        ? '/download/' + encodeURIComponent(String(asset.id))
+        : (asset.fallbackUrl || ('https://github.com/antyhacker75-cmyk/AstroTune/releases/latest/download/' + encodeURIComponent(asset.name)));
+      if (!asset.id) link.setAttribute('download', '');
       const name = document.createElement('span');
       name.className = 'download-asset-name';
       name.textContent = asset.name;
       const meta = document.createElement('span');
       meta.className = 'download-asset-meta';
-      meta.textContent = formatAssetSize(asset.size) || (asset.content_type || 'Release file');
+      meta.textContent = formatAssetSize(asset.size) || (asset.content_type || 'APK download');
       link.append(name,meta);
       downloadAssets.appendChild(link);
     });
