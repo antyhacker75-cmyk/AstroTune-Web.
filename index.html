@@ -24,8 +24,7 @@ h1 span{background:linear-gradient(90deg,#FFFFFF,#8E8E93);background-clip:text;c
 .download-menu{width:min(100%,520px);margin-top:14px;padding:16px;border:1px solid #ffffff20;border-radius:16px;background:#0D0D0F;box-shadow:0 16px 44px #0005}
 .download-menu[hidden]{display:none}.download-menu-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .download-menu-head strong{font-size:.92rem}.download-menu-head button{border:0;background:transparent;color:inherit;font-size:1rem;padding:5px 8px;cursor:pointer}
-.download-assets{display:grid;grid-template-columns:1fr 1fr;gap:9px}.download-asset{display:flex;flex-direction:column;gap:5px;min-width:0;padding:12px;border:1px solid #ffffff20;border-radius:11px;background:#ffffff08;color:inherit;text-decoration:none;transition:background .18s,border-color .18s}
-.download-asset:hover{background:#ffffff14;border-color:#ffffff55}.download-asset-name{font-size:.8rem;font-weight:750;overflow-wrap:anywhere}.download-asset-meta{font-size:.7rem;color:#8E8E93}.download-empty{grid-column:1/-1;padding:12px;border-radius:10px;background:#ffffff08;color:#8E8E93;font-size:.82rem}
+.download-categories{display:grid;gap:9px}.download-category{border:1px solid #ffffff20;border-radius:12px;background:#ffffff08;overflow:hidden}.download-category summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px;font-size:.88rem;font-weight:780;cursor:pointer;list-style:none}.download-category summary::-webkit-details-marker{display:none}.download-category summary:after{content:'⌄';font-size:1.1rem;color:#8E8E93;transition:transform .18s}.download-category[open] summary:after{transform:rotate(180deg)}.download-category-items{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 10px 10px}.download-asset{display:flex;flex-direction:column;gap:5px;min-width:0;padding:12px;border:1px solid #ffffff20;border-radius:10px;background:#ffffff08;color:inherit;text-decoration:none;transition:background .18s,border-color .18s}.download-asset:hover{background:#ffffff14;border-color:#ffffff55}.download-asset-name{font-size:.8rem;font-weight:750;overflow-wrap:anywhere}.download-asset-meta{font-size:.7rem;color:#8E8E93}.download-empty{padding:12px;border-radius:10px;background:#ffffff08;color:#8E8E93;font-size:.82rem}
 .download-caption{margin:12px 0 0;color:#8E8E93;font-size:.72rem}
 
 .release-mini{margin-top:20px;color:#8E8E93;font-size:.8rem}.release-mini strong{color:#FFFFFF}
@@ -80,7 +79,7 @@ footer{border-top:1px solid #ffffff12;padding:22px 0 30px;color:#8E8E93;font-siz
 .release-foot button{color:#1C1C1E}
 .release-foot button:hover{text-decoration:underline}
 .download-menu{background:#FFFFFF;border-color:#D1D1D6;box-shadow:0 14px 38px #0000000D}
-.download-asset{background:#F2F2F7;border-color:#D1D1D6;color:#1C1C1E}
+.download-category{background:#FFFFFF;border-color:#D1D1D6}.download-asset{background:#F2F2F7;border-color:#D1D1D6;color:#1C1C1E}
 .download-asset:hover{background:#E5E5EA;border-color:#8E8E93}
 .download-empty{background:#F2F2F7;color:#6E6E73}
 .download-asset-meta,.download-caption{color:#6E6E73}
@@ -189,7 +188,7 @@ footer{width:100vw;margin-left:calc(50% - 50vw);padding:22px max(14px,calc((100v
     </div>
     <div class="download-menu" id="download-menu" hidden>
       <div class="download-menu-head"><strong>Available downloads</strong><button type="button" id="download-close" aria-label="Close downloads">✕</button></div>
-      <div class="download-assets" id="download-assets" aria-live="polite"><div class="download-empty">Loading available downloads…</div></div>
+      <div class="download-categories" id="download-assets" aria-live="polite"><div class="download-empty">Loading available downloads…</div></div>
       <p class="download-caption">Choose the version that matches your device.</p>
     </div>
     <div class="release-mini">Latest release <strong id="hero-version">Checking…</strong> · Android app</div>
@@ -507,34 +506,60 @@ function renderReleaseNotes(container, markdown) {
     'tv-prod-universal-release.apk',
     'tv-prod-x86_64-release.apk'
   ];
+  const downloadGroups = [
+    {key:'phone', title:'Android Phone', match:name=>name.startsWith('AstroTune-prod-')},
+    {key:'tv', title:'Android TV', match:name=>name.startsWith('tv-prod-')},
+    {key:'wear', title:'Android Wear', match:name=>name.startsWith('AstroTuneWear-')}
+  ];
+  const architectureLabel = name => {
+    if (name.includes('arm64-v8a')) return 'ARM 64-bit';
+    if (name.includes('armeabi-v7a')) return 'ARM 32-bit';
+    if (name.includes('x86_64')) return 'x86 64-bit';
+    if (name.includes('universal')) return 'Universal · multiple architectures';
+    return 'Wear OS · compatible watch package';
+  };
   const renderDownloadAssets = assets => {
     downloadAssets.replaceChildren();
     let available = (Array.isArray(assets) ? assets : []).filter(asset =>
       asset && asset.name && !String(asset.name).toLowerCase().endsWith('.zip')
     );
-    // Older deployed release endpoints may not include the assets array yet.
-    // Keep the current release downloads visible while the endpoint is updated.
     if (!available.length) {
-      available = knownReleaseAssets.map(name => ({
-        name,
-        size: 0,
-        fallbackUrl: 'https://github.com/antyhacker75-cmyk/AstroTune/releases/latest/download/' + encodeURIComponent(name)
-      }));
+      available = knownReleaseAssets.map(name => ({name,size:0}));
     }
-    available.forEach(asset => {
-      const link = document.createElement('a');
-      link.className = 'download-asset';
-      link.href = asset.fallbackUrl || ('https://github.com/antyhacker75-cmyk/AstroTune/releases/latest/download/' + encodeURIComponent(asset.name));
-      link.setAttribute('download', '');
-      const name = document.createElement('span');
-      name.className = 'download-asset-name';
-      name.textContent = asset.name;
-      const meta = document.createElement('span');
-      meta.className = 'download-asset-meta';
-      meta.textContent = formatAssetSize(asset.size) || (asset.content_type || 'APK download');
-      link.append(name,meta);
-      downloadAssets.appendChild(link);
+    downloadGroups.forEach(group => {
+      const groupAssets = available.filter(asset => group.match(String(asset.name)));
+      if (!groupAssets.length) return;
+      const details = document.createElement('details');
+      details.className = 'download-category';
+      const summary = document.createElement('summary');
+      summary.textContent = group.title;
+      details.appendChild(summary);
+      const items = document.createElement('div');
+      items.className = 'download-category-items';
+      groupAssets.forEach(asset => {
+        const link = document.createElement('a');
+        link.className = 'download-asset';
+        link.href = asset.browser_download_url || asset.fallbackUrl ||
+          ('https://github.com/antyhacker75-cmyk/AstroTune/releases/latest/download/' + encodeURIComponent(asset.name));
+        link.setAttribute('download', '');
+        const name = document.createElement('span');
+        name.className = 'download-asset-name';
+        name.textContent = architectureLabel(asset.name);
+        const meta = document.createElement('span');
+        meta.className = 'download-asset-meta';
+        meta.textContent = formatAssetSize(asset.size) || 'APK download';
+        link.append(name,meta);
+        items.appendChild(link);
+      });
+      details.appendChild(items);
+      downloadAssets.appendChild(details);
     });
+    if (!downloadAssets.children.length) {
+      const empty = document.createElement('div');
+      empty.className = 'download-empty';
+      empty.textContent = 'No compatible Android packages are listed for this release.';
+      downloadAssets.appendChild(empty);
+    }
   };
   downloadToggle.addEventListener('click', () => {
     const open = downloadMenu.hidden;
