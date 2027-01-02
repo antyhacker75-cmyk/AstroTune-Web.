@@ -524,10 +524,8 @@ function renderReleaseNotes(container, markdown) {
     available.forEach(asset => {
       const link = document.createElement('a');
       link.className = 'download-asset';
-      link.href = asset.id
-        ? '/download/' + encodeURIComponent(String(asset.id))
-        : (asset.fallbackUrl || ('https://github.com/antyhacker75-cmyk/AstroTune/releases/latest/download/' + encodeURIComponent(asset.name)));
-      if (!asset.id) link.setAttribute('download', '');
+      link.href = asset.fallbackUrl || ('https://github.com/antyhacker75-cmyk/AstroTune/releases/latest/download/' + encodeURIComponent(asset.name));
+      link.setAttribute('download', '');
       const name = document.createElement('span');
       name.className = 'download-asset-name';
       name.textContent = asset.name;
