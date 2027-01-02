@@ -859,16 +859,62 @@ export default {
 
         const release = await upstream.json();
         const body = String(release.body || "").replace(/https?:\/\/github\.com\/[^\s)\]]+/gi, "");
+        const assets = (Array.isArray(release.assets) ? release.assets : [])
+          .filter(asset => asset && !String(asset.name || "").toLowerCase().endsWith(".zip"))
+          .map(asset => ({
+            id: asset.id,
+            name: asset.name || "",
+            size: Number(asset.size || 0),
+            content_type: asset.content_type || "application/octet-stream"
+          }));
         return Response.json({
           tag_name: release.tag_name || "",
           name: release.name || "",
           published_at: release.published_at || null,
-          body
+          body,
+          assets
         }, {
           headers: { "Cache-Control": "public, max-age=300" }
         });
       } catch {
         return Response.json({ error: "release_lookup_failed" }, { status: 502 });
+      }
+    }
+
+    const assetDownloadMatch = url.pathname.match(/^\/download\/(\d+)$/);
+    if (assetDownloadMatch) {
+      if (request.method !== "GET") {
+        return new Response("Method not allowed", { status: 405, headers: { Allow: "GET" } });
+      }
+      if (!env.GITHUB_RELEASE_API_URL) {
+        return new Response("Download service is not configured.", { status: 503 });
+      }
+      try {
+        const releaseResponse = await fetch(env.GITHUB_RELEASE_API_URL, {
+          headers: { Accept: "application/vnd.github+json", "User-Agent": "AstroTune-Web" },
+          cf: { cacheTtl: 60, cacheEverything: true }
+        });
+        if (!releaseResponse.ok) return new Response("The latest release could not be loaded.", { status: 502 });
+        const release = await releaseResponse.json();
+        const asset = (Array.isArray(release.assets) ? release.assets : [])
+          .find(item => String(item.id) === assetDownloadMatch[1]);
+        if (!asset || !asset.browser_download_url || String(asset.name || "").toLowerCase().endsWith(".zip")) {
+          return new Response("This release file is not available.", { status: 404 });
+        }
+        const upstream = await fetch(asset.browser_download_url, { redirect: "follow" });
+        if (!upstream.ok) return new Response("The selected release file is currently unavailable.", { status: upstream.status });
+        const safeName = String(asset.name || "AstroTune-download").replace(/[\r\n"\\]/g, "_");
+        return new Response(upstream.body, {
+          status: 200,
+          headers: {
+            "Content-Type": asset.content_type || upstream.headers.get("Content-Type") || "application/octet-stream",
+            "Content-Disposition": 'attachment; filename="' + safeName + '"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff"
+          }
+        });
+      } catch {
+        return new Response("The download service is temporarily unavailable.", { status: 502 });
       }
     }
 
